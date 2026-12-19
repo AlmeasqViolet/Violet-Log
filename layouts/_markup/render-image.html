@@ -1,0 +1,12 @@
+{{- /* Reimu temporarily removes src while lazy-loading. Reserve the image box. */ -}}
+{{- $url := urls.Parse .Destination -}}
+{{- $base := (urls.Parse site.Home.RelPermalink).Path -}}
+{{- $path := strings.TrimPrefix $base $url.Path -}}
+{{- $size := false -}}
+{{- if and (not $url.Host) (not $url.Scheme) (hasPrefix $path "images/") (not (in $path "..")) (in (slice ".jpg" ".jpeg" ".png" ".webp" ".gif") (lower (path.Ext $path))) -}}
+  {{- $file := path.Join "static" $path -}}
+  {{- if fileExists $file -}}
+    {{- $size = images.Config $file -}}
+  {{- end -}}
+{{- end -}}
+<img src="{{ .Destination }}" alt="{{ .PlainText }}"{{ with .Title }} title="{{ . }}"{{ end }}{{ with $size }} width="{{ .Width }}" height="{{ .Height }}" style="aspect-ratio:auto {{ .Width }}/{{ .Height }}"{{ end }}>

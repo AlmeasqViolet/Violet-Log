@@ -1,0 +1,1 @@
+{{- return ( and (in .Site.Params.mainSections .Type) (ne .Params.toc false) (or (eq .Params.toc true) (ne .Site.Params.toc false)) (strings.Contains .TableOfContents "<a ") ) -}}

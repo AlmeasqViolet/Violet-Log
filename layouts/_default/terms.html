@@ -19,7 +19,7 @@
             class="archives-tag-list-link"
             href="{{ .Page.RelPermalink }}"
             style="font-size: {{ $size }}"
-            title="{{ .Page.Title }} · {{ .Count }} 篇"
+            title="{{ .Page.Title }} · {{ .Count }} {{ if eq .Count 1 }}post{{ else }}posts{{ end }}"
             >{{ .Page.Title }}<span style="opacity: 0.55; margin-left: 0.45em; font-size: 0.8em"
               >{{ .Count }}</span
             ></a

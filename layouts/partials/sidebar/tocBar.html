@@ -1,0 +1,7 @@
+{{- /* Hugo inserts an unlabelled parent when an article starts at h3. */ -}}
+{{- $toc := .page.TableOfContents | replaceRE `(?s)^<nav id="TableOfContents">\s*<ul>\s*<li>\s*<ul>(.*)</ul>\s*</li>\s*</ul>\s*</nav>$` `<nav id="TableOfContents"><ul>$1</ul></nav>` -}}
+{{- $id := cond .mobile "TableOfContents" "article-outline" -}}
+<h3 class="toc-title">Contents</h3>
+<div class="sidebar-toc-wrapper toc-div-class">
+  {{ replace $toc `id="TableOfContents"` (printf `id="%s" aria-label="Table of Contents"` $id) | safeHTML }}
+</div>

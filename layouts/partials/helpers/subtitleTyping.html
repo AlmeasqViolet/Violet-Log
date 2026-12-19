@@ -1,0 +1,12 @@
+{{- $lines := slice -}}
+{{- $subtitle := .Site.Params.subtitle -}}
+{{- if and (reflect.IsMap $subtitle) $subtitle.typing.enable -}}
+  {{- if .IsHome -}}
+    {{- $lines = $subtitle.typing.strings -}}
+  {{- else if eq .Type "archives" -}}
+    {{- $lines = slice "届かなくてもいい手紙なんてないのですよ。" -}}
+  {{- else if eq .RelPermalink ("about/" | relLangURL) -}}
+    {{- $lines = slice "「愛してる」を知りたいのです。" -}}
+  {{- end -}}
+{{- end -}}
+{{- return $lines -}}

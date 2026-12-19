@@ -1,0 +1,501 @@
+(() => {
+  const body = document.body;
+  const sidebar = document.querySelector('#sidebar .sidebar-wrapper-container.sticky');
+  if (sidebar && 'ResizeObserver' in window) {
+    // A tall sidebar scrolls until its bottom reaches the viewport inset.
+    new ResizeObserver(([entry]) => {
+      const height = entry.borderBoxSize?.[0]?.blockSize ?? sidebar.offsetHeight;
+      sidebar.style.setProperty('--sidebar-height', `${height}px`);
+    }).observe(sidebar);
+  }
+  for (const widget of document.querySelectorAll('.random-image-widget')) {
+    const preview = widget.querySelector('.random-image-preview');
+    const button = widget.querySelector('.random-image-draw');
+    const status = widget.querySelector('.random-image-status');
+    const frame = preview?.closest('.random-image-frame');
+    if (!frame) continue;
+    const fitImage = image => {
+      if (image.naturalWidth && image.naturalHeight) {
+        frame.style.setProperty('--image-ratio', String(image.naturalWidth / image.naturalHeight));
+      }
+    };
+    preview.addEventListener('load', () => fitImage(preview));
+    fitImage(preview);
+    if (!button || !status) continue;
+    let images;
+    try { images = JSON.parse(widget.dataset.images); } catch { continue; }
+    if (!Array.isArray(images) || images.length < 2) continue;
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    button.hidden = false;
+    button.addEventListener('click', () => {
+      const choices = images.filter(url => new URL(url, document.baseURI).href !== preview.src);
+      if (!choices.length) return;
+      const next = choices[Math.floor(Math.random() * choices.length)];
+      const candidate = new Image();
+      button.disabled = true;
+      status.textContent = '';
+      candidate.onload = async () => {
+        try { await candidate.decode?.(); } catch {}
+        candidate.className = 'random-image-preview random-image-overlay';
+        candidate.alt = '';
+        fitImage(candidate);
+        preview.after(candidate);
+        if (!reducedMotion.matches && candidate.animate) {
+          const reveal = candidate.animate([
+            {clipPath:'inset(100% 0 0)', opacity:0},
+            {clipPath:'inset(0 0 0)', opacity:1}
+          ], {duration:480, easing:'cubic-bezier(.22,.7,.25,1)', fill:'both'});
+          await reveal.finished.catch(() => {});
+          reveal.cancel();
+        }
+        preview.src = next;
+        preview.closest('.sidebar-image-link')?.setAttribute('href', next);
+        candidate.remove();
+        button.disabled = false;
+        status.textContent = 'New image displayed.';
+      };
+      candidate.onerror = () => {
+        button.disabled = false;
+        status.textContent = 'Could not load the image. Try again.';
+      };
+      candidate.src = next;
+    });
+  }
+  const article = document.querySelector('.letters-post ~ #content .article-entry');
+  const input = document.querySelector('#nav-search-input');
+  const panel = document.querySelector('#nav-search-results');
+  const reading = 'letters-reading';
+  const focusButton = document.querySelector('#sub-nav .letters-focus');
+  const nav = document.querySelector('#header-nav');
+  const cover = document.querySelector('#header');
+  const inCover = () => document.documentElement.dataset.coverStage !== 'content' &&
+    cover && cover.getBoundingClientRect().bottom > 0;
+  let pivot = Math.max(0, scrollY);
+  const headerKey = 'violet:header-collapsed';
+  let collapsed;
+  let restoring = false;
+  let coverMoving = false;
+  let syncContentTop;
+
+  function restoreHeader() {
+    let hidden = body.classList.contains('header-collapsed');
+    try { hidden = sessionStorage.getItem(headerKey) === '1'; } catch {}
+    setHeader(hidden);
+  }
+
+  function setHeader(hidden) {
+    pivot = Math.max(0, scrollY);
+    if (!nav || collapsed === hidden) return;
+    if (collapsed !== undefined) {
+      try { sessionStorage.setItem(headerKey, hidden ? '1' : '0'); } catch {}
+    }
+    collapsed = hidden;
+    body.classList.toggle('header-collapsed', hidden);
+    nav.inert = hidden;
+    syncContentTop?.();
+  }
+
+  if (nav) {
+    restoreHeader();
+    // History traversal may restore the scroll offset immediately after pageshow.
+    addEventListener('pageshow', () => {
+      restoring = true;
+      restoreHeader();
+      requestAnimationFrame(() => {
+        pivot = Math.max(0, scrollY);
+        restoring = false;
+      });
+    });
+    // At the top there is no scroll event when the reader tries to scroll up.
+    const atHiddenTop = () => collapsed && scrollY <= 0 && !coverMoving;
+    addEventListener('wheel', event => {
+      if (atHiddenTop() && !event.ctrlKey && !event.defaultPrevented &&
+          event.deltaY < -Math.abs(event.deltaX)) setHeader(false);
+    }, {passive:true});
+
+    let touchStart;
+    addEventListener('touchstart', event => {
+      touchStart = atHiddenTop() && event.touches.length === 1 ? event.touches[0] : null;
+    }, {passive:true});
+    addEventListener('touchmove', event => {
+      if (!touchStart) return;
+      if (!atHiddenTop() || event.touches.length !== 1) {
+        touchStart = null;
+        return;
+      }
+      const {clientX, clientY} = event.touches[0];
+      // Pulling the page down is the touch equivalent of scrolling up.
+      if (clientY - touchStart.clientY > Math.max(10, Math.abs(clientX - touchStart.clientX))) {
+        touchStart = null;
+        setHeader(false);
+      }
+    }, {passive:true});
+
+    // Accumulate intentional movement, ignoring touchpad jitter and overscroll.
+    addEventListener('scroll', () => {
+      const y = Math.max(0, scrollY);
+      if (restoring) return;
+      // Keep the measured navbar offset stable during the cover-to-content move.
+      if (inCover() || coverMoving) { pivot = y; return; }
+      if (y === pivot) return;
+      if (y === 0 || nav.matches(':focus-within') || (panel && !panel.hidden)) {
+        setHeader(false);
+      } else if (collapsed) {
+        pivot = Math.max(pivot, y);
+        if (pivot - y >= 10) setHeader(false);
+      } else {
+        pivot = Math.min(pivot, y);
+        if (y > 80 && y - pivot >= 28) setHeader(true);
+      }
+    }, {passive:true});
+  }
+
+  const seam = document.querySelector('.cover-seam');
+  const contentStart = document.querySelector('#content');
+  if (seam && cover && contentStart) {
+    const root = document.documentElement;
+    const footer = document.querySelector('#footer');
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    const stageKey = 'violet:cover-stage';
+    let stage = 'cover';
+    let intent = 0;
+    let lastInput = 0;
+    let glowTimer;
+    let offset = 0;
+    let savedContentScroll = 0;
+
+    function setStage(next) {
+      stage = next;
+      root.dataset.coverStage = next;
+    }
+    function lightSeam(strength, whileMoving = false) {
+      root.style.setProperty('--gate-nav-height', `${collapsed || !nav ? 0 : nav.offsetHeight}px`);
+      seam.style.setProperty('--edge-light', String(strength));
+      seam.classList.remove('is-settled', 'is-docking');
+      seam.classList.add('is-crossing');
+      clearTimeout(glowTimer);
+      if (!whileMoving) {
+        glowTimer = setTimeout(() => {
+          seam.classList.remove('is-crossing');
+          seam.style.removeProperty('--edge-light');
+        }, 680);
+      }
+    }
+    seam.addEventListener('animationend', () => seam.classList.remove('is-docking'));
+    function measure() {
+      const height = cover.offsetHeight + seam.parentElement.offsetHeight;
+      root.style.setProperty('--gate-cover-height', `${height}px`);
+      return height;
+    }
+    function showContent(show) {
+      contentStart.inert = !show;
+      if (footer) footer.inert = !show;
+    }
+    function readStage() {
+      try { return sessionStorage.getItem(stageKey) === 'content' ? 'content' : 'cover'; }
+      catch { return stage; }
+    }
+    function measureLanding() {
+      const navHeight = collapsed || !nav ? 0 : nav.offsetHeight;
+      offset = navHeight + (innerWidth <= 767 ? 16 : 24);
+      root.style.setProperty('--gate-offset', `${offset}px`);
+      root.style.setProperty('--gate-nav-height', `${navHeight}px`);
+    }
+    let alignmentTimer;
+    function finishAlignment() {
+      clearTimeout(alignmentTimer);
+      alignmentTimer = undefined;
+      root.classList.remove('gate-aligning');
+      refreshContentAnimations();
+    }
+    cover.addEventListener('transitionend', event => {
+      if (event.target === cover && event.propertyName === 'margin-top') finishAlignment();
+    });
+    syncContentTop = () => {
+      if (stage !== 'content' || coverMoving || scrollY > 1) return;
+      const previousOffset = offset;
+      if (!reducedMotion.matches) root.classList.add('gate-aligning');
+      measureLanding();
+      if (offset === previousOffset) {
+        if (alignmentTimer === undefined) root.classList.remove('gate-aligning');
+        return;
+      }
+      clearTimeout(alignmentTimer);
+      if (reducedMotion.matches) refreshContentAnimations();
+      else alignmentTimer = setTimeout(finishAlignment, 350);
+    };
+    addEventListener('scroll', syncContentTop, {passive:true});
+    function refreshContentAnimations() {
+      requestAnimationFrame(() => window.AOS?.refresh?.());
+    }
+    function restoreStage(next) {
+      if (next === 'content') measureLanding();
+      setStage(next);
+      measure();
+      showContent(next === 'content');
+      if (next === 'content') refreshContentAnimations();
+    }
+    restoreStage(readStage());
+    addEventListener('pageshow', event => {
+      if (!event.persisted || coverMoving) return;
+      const next = readStage();
+      if (next === stage) return;
+      restoreStage(next);
+      scrollTo({top:0, behavior:'instant'});
+      pivot = 0;
+    });
+    const gateResize = new ResizeObserver(measure);
+    gateResize.observe(cover);
+    gateResize.observe(seam.parentElement);
+
+    function switchStage(down, onArrival) {
+      if (coverMoving) return;
+      coverMoving = true;
+      intent = 0;
+      root.dataset.coverDirection = down ? 'down' : 'up';
+      lightSeam(1, true);
+      if (down) measureLanding();
+      const boundary = Math.max(0, measure() - offset);
+      const contentScroll = down ? 0 : Math.max(0, scrollY);
+      if (!down) savedContentScroll = contentScroll;
+      const resumeAt = down && !onArrival ? savedContentScroll : 0;
+      setStage('moving');
+      scrollTo({top:down ? 0 : boundary + contentScroll, behavior:'instant'});
+      const destination = down ? boundary + resumeAt : 0;
+      const started = performance.now();
+      function arrive() {
+        seam.classList.add('is-settled');
+        seam.classList.remove('is-crossing');
+        seam.style.removeProperty('--edge-light');
+        seam.style.removeProperty('--edge-travel');
+        if (down && resumeAt === 0 && !reducedMotion.matches && !onArrival) seam.classList.add('is-docking');
+        setStage(down ? 'content' : 'cover');
+        try { sessionStorage.setItem(stageKey, stage); } catch {}
+        delete root.dataset.coverDirection;
+        showContent(down);
+        scrollTo({top:resumeAt, behavior:'instant'});
+        pivot = Math.max(0, scrollY);
+        coverMoving = false;
+        onArrival?.();
+        // The cover changes the document origin; refresh cached animation offsets.
+        if (down) refreshContentAnimations();
+      }
+      if (reducedMotion.matches) { arrive(); return; }
+      // Advance the page and its in-flow edge glow in the same rendered frame.
+      // Do not let native smooth scrolling and a separate completion timer race.
+      const origin = scrollY;
+      function advance(now) {
+        const progress = Math.min(1, Math.max(0, (now - started) / 360));
+        const eased = progress * progress * (3 - 2 * progress);
+        if (down) seam.style.setProperty('--edge-travel', String(eased));
+        scrollTo({top:origin + (destination - origin) * eased, behavior:'instant'});
+        requestAnimationFrame(progress === 1 ? arrive : advance);
+      }
+      requestAnimationFrame(advance);
+    }
+
+    document.querySelector('.nav-wordmark')?.addEventListener('click', event => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      switchStage(stage === 'cover');
+    });
+
+    function canSwitch(down) {
+      return down ? stage === 'cover' : stage === 'content' && scrollY <= 1;
+    }
+    function pushBoundary(down, amount) {
+      if (coverMoving || !canSwitch(down)) return;
+      const now = performance.now();
+      if (now - lastInput > 700) intent = 0;
+      lastInput = now;
+      intent += Math.min(48, amount);
+      if (intent >= 120) switchStage(down);
+      else lightSeam(.24 + .72 * intent / 120);
+    }
+    function isLocalScroll(target) {
+      for (let node = target; node instanceof Element && node !== body; node = node.parentElement) {
+        if (node.matches('input, select, textarea, [contenteditable], #header-nav, #mobile-nav')) return true;
+        if (node.scrollHeight > node.clientHeight && /auto|scroll/.test(getComputedStyle(node).overflowY)) return true;
+      }
+      return body.classList.contains('mobile-nav-on');
+    }
+    addEventListener('wheel', event => {
+      if (event.defaultPrevented || event.ctrlKey || event.shiftKey ||
+          Math.abs(event.deltaY) <= Math.abs(event.deltaX) || isLocalScroll(event.target)) return;
+      const down = event.deltaY > 0;
+      if (coverMoving || canSwitch(down)) {
+        if (event.cancelable) event.preventDefault();
+        const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1;
+        pushBoundary(down, Math.abs(event.deltaY) * units);
+      }
+    }, {passive:false});
+
+    let touch;
+    addEventListener('touchstart', event => {
+      touch = !coverMoving && scrollY <= 1 && event.touches.length === 1 && !isLocalScroll(event.target)
+        ? event.touches[0] : null;
+    }, {passive:true});
+    addEventListener('touchcancel', () => { touch = null; }, {passive:true});
+    addEventListener('touchend', event => {
+      if (!touch || event.touches.length) { touch = null; return; }
+      const point = event.changedTouches[0];
+      const dy = touch.clientY - point.clientY;
+      const dx = touch.clientX - point.clientX;
+      touch = null;
+      if (Math.abs(dy) >= 28 && Math.abs(dy) > Math.abs(dx)) pushBoundary(dy > 0, 48);
+    }, {passive:true});
+    document.addEventListener('keydown', event => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey ||
+          isLocalScroll(event.target) || event.target.closest?.('a, button, summary, [role="button"]')) return;
+      const down = ['ArrowDown', 'PageDown', 'End'].includes(event.key) || (event.key === ' ' && !event.shiftKey);
+      const up = ['ArrowUp', 'PageUp', 'Home'].includes(event.key) || (event.key === ' ' && event.shiftKey);
+      if (!(down || up) || (!coverMoving && !canSwitch(down))) return;
+      event.preventDefault();
+      if (!event.repeat) pushBoundary(down, 48);
+    });
+
+    function followFragment(onLoad = false) {
+      if (!location.hash || (stage !== 'cover' && !onLoad)) return;
+      let target;
+      try { target = document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch { return; }
+      if (target && (contentStart.contains(target) || footer?.contains(target))) {
+        const jump = () => target.scrollIntoView({behavior:'instant'});
+        if (stage === 'content') requestAnimationFrame(jump);
+        else switchStage(true, jump);
+      }
+    }
+    addEventListener('hashchange', () => followFragment());
+    followFragment(true);
+  }
+
+  let resetProgress;
+  if (article) {
+    const meter = document.createElement('div');
+    meter.className = 'letters-progress';
+    meter.setAttribute('aria-hidden', 'true');
+    body.append(meter);
+    let previous;
+    let anchor;
+    let frame = 0;
+    function update() {
+      frame = 0;
+      const {top, height} = article.getBoundingClientRect();
+      const y = Math.max(0, scrollY);
+      const start = Math.max(0, y + top - 64);
+      const end = Math.max(start + 1, y + top + height - innerHeight);
+      // Keep the last reading position fixed across reflows. Interpolate on
+      // either side of that anchor so retracing a scroll returns the same value.
+      if (!previous || Math.abs(previous.start - start) > .5 || Math.abs(previous.end - end) > .5) {
+        anchor = previous && previous.y > start && previous.y < end && previous.progress > 0 && previous.progress < 1
+          ? previous : null;
+      }
+      let progress = (y - start) / (end - start);
+      if (anchor) {
+        progress = y <= anchor.y
+          ? anchor.progress * (y - start) / (anchor.y - start)
+          : anchor.progress + (1 - anchor.progress) * (y - anchor.y) / (end - anchor.y);
+      }
+      progress = Math.max(0, Math.min(1, progress));
+      previous = {y, start, end, progress};
+      meter.style.transform = `scaleX(${progress})`;
+    }
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(update);
+    }
+    addEventListener('scroll', schedule, {passive:true});
+    addEventListener('resize', schedule);
+    addEventListener('pageshow', schedule);
+    new ResizeObserver(schedule).observe(article);
+    schedule();
+    resetProgress = () => {
+      previous = undefined;
+      schedule();
+    };
+  }
+
+  if (focusButton) {
+    const content = article || document.querySelector('#main .article-entry, #main .archives-outer-wrap') || document.querySelector('#main');
+    const focusKey = 'violet:focus';
+    function updateFocusButton(active) {
+      focusButton.setAttribute('aria-label', active ? 'Exit focus' : 'Focus mode');
+      focusButton.setAttribute('aria-pressed', String(active));
+    }
+    function restoreFocus() {
+      let active = body.classList.contains(reading);
+      try { active = sessionStorage.getItem(focusKey) === '1'; } catch {}
+      if (active !== body.classList.contains(reading)) {
+        body.classList.toggle(reading, active);
+        resetProgress?.();
+      }
+      updateFocusButton(active);
+    }
+    restoreFocus();
+    addEventListener('pageshow', restoreFocus);
+    focusButton.hidden = false;
+    let focusMotion;
+    let focusIconMotion;
+    focusButton.onclick = event => {
+      if (event.detail > 0) focusButton.blur();
+      const anchor = Array.from(content?.children || []).find(node => node.getBoundingClientRect().bottom > 64);
+      const top = anchor?.getBoundingClientRect().top;
+      const active = body.classList.toggle(reading);
+      try { sessionStorage.setItem(focusKey, active ? '1' : '0'); } catch {}
+      updateFocusButton(active);
+      if (anchor && top < innerHeight) scrollBy({top:anchor.getBoundingClientRect().top-top,behavior:'instant'});
+      focusMotion?.cancel();
+      focusIconMotion?.cancel();
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        focusMotion = content?.animate?.(
+          [{opacity:.78, translate:`0 ${active ? 6 : -5}px`}, {opacity:1, translate:'0 0'}],
+          {duration:280, easing:'cubic-bezier(.22,.61,.36,1)'}
+        );
+        focusIconMotion = focusButton.querySelector('svg')?.animate?.(
+          [{scale:'1'}, {scale:active ? '1.12' : '.92', offset:.4}, {scale:'1'}],
+          {duration:230, easing:'ease-out'}
+        );
+      }
+      resetProgress?.();
+    };
+  }
+
+  document.addEventListener('keydown', event => {
+    if (event.isComposing || event.altKey || event.defaultPrevented) return;
+    const editing = event.target.isContentEditable || event.target.matches('input, textarea, select');
+    if (event.key === 'Escape' && body.classList.contains(reading) && !editing) {
+      event.preventDefault();
+      focusButton.click();
+      return;
+    }
+    if (event.key === 'Escape' && collapsed && !editing) setHeader(false);
+    if (!input || editing) return;
+    const mod = event.ctrlKey || event.metaKey;
+    if ((mod && event.key.toLowerCase() === 'k') || (!mod && event.key === '/')) {
+      event.preventDefault();
+      setHeader(false);
+      input.focus();
+      input.select();
+    }
+  }, true);
+
+  if (!input || !panel) return;
+  const clear = () => panel.querySelector('.letters-selected')?.classList.remove('letters-selected');
+  input.addEventListener('input', clear);
+  input.addEventListener('keydown', event => {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Escape') {clear();panel.hidden = true;input.blur();return;}
+    if (panel.hidden) return;
+    const hits = [...panel.querySelectorAll('a.nav-search-hit')];
+    const i = hits.findIndex(a => a.classList.contains('letters-selected'));
+    if (event.key === 'Enter' && i >= 0) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      hits[i].click();
+    } else if (hits.length && ['ArrowDown','ArrowUp'].includes(event.key)) {
+      event.preventDefault();
+      clear();
+      const next = event.key === 'ArrowDown' ? i+1 : (i<=0 ? hits.length-1 : i-1);
+      hits[next % hits.length].classList.add('letters-selected');
+      hits[next % hits.length].scrollIntoView({block:'nearest'});
+    }
+  }, true);
+})();

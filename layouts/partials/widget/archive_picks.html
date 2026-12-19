@@ -1,0 +1,17 @@
+{{- $posts := (where .Site.RegularPages "Section" "in" .Site.Params.mainSections).ByDate.Reverse -}}
+{{- $recentLimit := int .Site.Params.recent_posts_limits -}}
+{{- if gt (len $posts) $recentLimit -}}
+  {{- $older := after $recentLimit $posts -}}
+  <div class="widget-wrapper">
+    <div class="widget-wrap">
+      <h3 class="widget-title">From the Archive</h3>
+      <div class="widget">
+        <ul>
+          {{- range first 3 (shuffle $older) -}}
+            <li><a href="{{ .RelPermalink }}" title="{{ .Title }}">{{ .Title }}</a></li>
+          {{- end -}}
+        </ul>
+      </div>
+    </div>
+  </div>
+{{- end -}}

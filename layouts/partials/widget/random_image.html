@@ -1,0 +1,22 @@
+{{- with hugo.Data.covers -}}
+  {{- $images := slice -}}
+  {{- range . -}}
+    {{- $images = $images | append (. | relURL) -}}
+  {{- end -}}
+  {{- $images = uniq $images -}}
+  <div class="widget-wrapper">
+    <div class="widget-wrap random-image-widget" data-images="{{ $images | jsonify }}">
+      <h3 class="widget-title">Random Image</h3>
+      <div class="widget">
+        {{- $initial := index (shuffle $images) 0 -}}
+        <a class="random-image-frame sidebar-image-link" href="{{ $initial }}" aria-label="Enlarge random image">
+          <img class="random-image-preview" src="{{ $initial }}" alt="" loading="lazy" decoding="async">
+        </a>
+        {{- if gt (len $images) 1 -}}
+          <button type="button" class="random-image-draw" hidden>Draw</button>
+          <p class="random-image-status" role="status"></p>
+        {{- end -}}
+      </div>
+    </div>
+  </div>
+{{- end -}}

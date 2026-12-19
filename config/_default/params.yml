@@ -34,7 +34,7 @@ timeFormat: "2006-01-02 15:04:05"
 
 author: AlmeasqViolet
 email: almeasqviolet@outlook.com
-description: "使用邮件和我交流"
+description: "Get in touch by email."
 #subtitle: "少女祈祷中..."
 subtitle:
   typing:
@@ -43,9 +43,9 @@ subtitle:
       - "人には届けたい想いがあるのです。"
       - "届かなくてもいい手紙なんてないのですよ。"
     cursorChar: "|"   # 改为单个字符
-    typeSpeed: 100              # 打字速度（毫秒/字符） 
-    backSpeed: 50               # 删除速度（毫秒/字符）
-    backDelay: 2000             # 打完一句话后，等待时间
+    typeSpeed: 110              # 打字速度（毫秒/字符）
+    backSpeed: 45               # 删除速度（毫秒/字符）
+    backDelay: 4500             # 打完一句话后，等待时间
     startDelay: 300             # 页面加载后，等待时间
     loop: true                  # 是否循环播放
     shuffle: true              # 是否随机输出句子
@@ -160,6 +160,7 @@ widgets:
   - tag
   - tagcloud
   - recent_posts
+  - random_image
 
 # Widget behavior
 category_limits: 10
@@ -200,7 +201,7 @@ sort_order:
 
 # Pagination
 paginate:
-  archive: 20 # Number of posts per page in archive and taxonomy pages
+  archive: 100 # Number of posts per page in archive and taxonomy pages
   post: # Number of posts per page in home and other list pages
 
 ########################################
@@ -680,74 +681,11 @@ injector:
               var dark = e.detail && e.detail.isDark;
               document.documentElement.style.colorScheme = dark ? "dark" : "light";
             });
-            var sub = document.getElementById("sub-nav");
-            if (sub && !document.getElementById("nav-header-toggle")) {
-              var toggle = document.createElement("a");
-              toggle.id = "nav-header-toggle";
-              toggle.setAttribute("role", "button");
-              toggle.title = "Hide header";
-              toggle.setAttribute("aria-label", "Hide header");
-              document.body.appendChild(toggle);
-              var alignToggle = function () {
-                var nav = document.getElementById("header-nav");
-                if (!nav) return;
-                var h = nav.offsetHeight;
-                if (!h) return;
-                toggle.style.top = Math.round((h - toggle.offsetHeight) / 2) + "px";
-              };
-              alignToggle();
-              window.addEventListener("resize", alignToggle);
-              var setCollapsed = function (v) {
-                document.body.classList.toggle("header-collapsed", v);
-                toggle.title = v ? "Show header" : "Hide header";
-                toggle.setAttribute("aria-label", toggle.title);
-                try { localStorage.setItem("header_collapsed", v ? "1" : "0"); } catch (e) {}
-              };
-              try {
-                if (localStorage.getItem("header_collapsed") === "1") setCollapsed(true);
-              } catch (e) {}
-              toggle.addEventListener("click", function () {
-                setCollapsed(!document.body.classList.contains("header-collapsed"));
-              });
-              document.addEventListener("keydown", function (e) {
-                if (e.key === "Escape") setCollapsed(false);
-              });
-            }
           });
         } catch (e) {}
       })();
     </script>
     <style>
-      /* 顶部导航图标：线性 SVG 通过 mask 上色，跟随主题色和 hover 变化
-         菜单顺序 home / archives / about 对应下面的 nth-of-type(1..3)
-         图标文件在 static/images/icons/，路径含站点子路径 /Violet-Log/
-         不支持 mask 的浏览器会保留原来的字体图标作为回退 */
-      @supports ((-webkit-mask-image: linear-gradient(#000, #000)) or (mask-image: linear-gradient(#000, #000))) {
-        #main-nav .main-nav-icon {
-          font-size: 0 !important;
-          width: 26px;
-          height: 26px;
-          padding: 14px 4px;
-          background: currentColor;
-          -webkit-mask-image: var(--nav-icon);
-          mask-image: var(--nav-icon);
-          -webkit-mask-repeat: no-repeat;
-          mask-repeat: no-repeat;
-          -webkit-mask-position: center;
-          mask-position: center;
-          -webkit-mask-size: 26px 26px;
-          mask-size: 26px 26px;
-        }
-        #main-nav .main-nav-link-wrap:nth-of-type(1) .main-nav-icon {
-          --nav-icon: url("/Violet-Log/images/icons/home.svg");
-        }
-        #main-nav .main-nav-link-wrap:nth-of-type(2) .main-nav-icon {
-          --nav-icon: url("/Violet-Log/images/icons/archive.svg");
-        }
-        #main-nav .main-nav-link-wrap:nth-of-type(3) .main-nav-icon {
-          --nav-icon: url("/Violet-Log/images/icons/info.svg");
-        }
-      }
       /* 侧边栏统计项：Posts / Categories / Tags 都是链接，hover 时上浮+变色+下划线提示可点 */
       .sidebar-state a {
         text-decoration: none;
@@ -849,45 +787,6 @@ injector:
         outline-offset: 3px;
         border-radius: 3px;
       }
-      /* 文章目录：与侧边栏小部件一致的 hover 效果 */
-      .sidebar-toc-wrapper li {
-        padding-bottom: 3px;
-        transition: transform 0.2s ease;
-      }
-      .sidebar-toc-wrapper li:hover {
-        transform: translateY(-2px);
-      }
-      .sidebar-toc-wrapper a {
-        position: relative;
-        transition: color 0.2s ease, opacity 0.2s ease;
-      }
-      .sidebar-toc-wrapper a:hover,
-      .sidebar-toc-wrapper a:focus-visible {
-        color: var(--red-2);
-        opacity: 1;
-      }
-      .sidebar-toc-wrapper a::after {
-        content: "";
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: -2px;
-        height: 2px;
-        border-radius: 1px;
-        background: currentColor;
-        transform: scaleX(0);
-        transform-origin: center;
-        transition: transform 0.2s ease;
-      }
-      .sidebar-toc-wrapper a:hover::after,
-      .sidebar-toc-wrapper a:focus-visible::after {
-        transform: scaleX(1);
-      }
-      .sidebar-toc-wrapper a:focus-visible {
-        outline: 2px solid currentColor;
-        outline-offset: 3px;
-        border-radius: 3px;
-      }
       /* 顶栏常驻搜索框（替代原来的浮动搜索弹层） */
       .site-search {
         display: none !important;
@@ -922,7 +821,7 @@ injector:
         color: var(--red-0);
         opacity: 0.8;
         line-height: 1;
-        transition: opacity 0.2s ease;
+        transition: color 0.2s ease, opacity 0.2s ease;
       }
       .nav-search-icon::before {
         content: "\e631";
@@ -932,6 +831,7 @@ injector:
         display: inline-block;
       }
       .nav-search:focus-within .nav-search-icon {
+        color: color-mix(in srgb, var(--red-0) 72%, var(--color-default));
         opacity: 1;
       }
       #nav-search-input {
@@ -944,11 +844,11 @@ injector:
         color: var(--color-default);
         font-size: 13px;
         outline: none;
-        transition: width 0.2s ease, border-color 0.2s ease;
+        transition: width 0.2s ease, background-color 0.2s ease;
       }
       #nav-search-input:focus {
         width: 190px;
-        border-color: var(--red-2);
+        background-color: color-mix(in srgb, var(--color-wrap) 94%, var(--red-1));
       }
       #nav-search-input::placeholder {
         color: var(--grey-7);
@@ -1033,47 +933,6 @@ injector:
           right: 12px;
           width: auto;
         }
-      }
-      /* 关闭顶栏向下滚动自动隐藏：始终保持 top: 0 */
-      #header-nav.header-nav-hidden {
-        top: 0;
-      }
-      /* 顶栏开关：收起/展开共用一个固定在右侧边角的按钮 */
-      body.header-collapsed #header-nav {
-        top: -80px;
-      }
-      #nav-header-toggle {
-        position: fixed;
-        top: 16px;
-        right: 12px;
-        z-index: 300;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 34px;
-        height: 28px;
-        background: transparent;
-        color: var(--red-0);
-        opacity: 0.75;
-        cursor: pointer;
-        transition: opacity 0.2s ease, color 0.2s ease;
-      }
-      #nav-header-toggle:hover {
-        opacity: 1;
-        color: var(--red-2);
-      }
-      #nav-header-toggle::before {
-        content: "\e609";
-        font-family: "iconfont";
-        font-size: 16px;
-        font-weight: 400;
-        line-height: 1;
-        display: inline-block;
-        transform: rotate(180deg);
-        transition: transform 0.2s ease;
-      }
-      body.header-collapsed #nav-header-toggle::before {
-        transform: rotate(0deg);
       }
     </style>
   body_begin: # Inject code snippet right after <body>

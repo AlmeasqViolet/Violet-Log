@@ -1,14 +1,13 @@
 {{- $params := .ctx.Site.Params -}}
 {{- $mobile := .mobile -}}
 <div class="sidebar-author">
-  <img
-    data-src="{{ "avatar/" | relURL }}{{ $params.avatar }}"
-    data-sizes="auto"
-    alt="{{ $params.author }}"
-    class="lazyload"
-  />
+  {{- $avatarURL := printf "avatar/%s" $params.avatar | relURL -}}
+  <a class="sidebar-image-link sidebar-avatar-link" href="{{ $avatarURL }}" aria-label="Enlarge author avatar">
+    <img src="{{ $avatarURL }}" alt="" class="author-avatar">
+  </a>
   <div class="sidebar-author-name">{{ $params.author }}</div>
-  <div class="sidebar-description">{{ $params.description }}</div>
+  {{ with $params.email }}<div class="sidebar-description">使用邮件和我交流</div>
+  {{ else }}{{ with $params.description }}<div class="sidebar-description">{{ . }}</div>{{ end }}{{ end }}
 </div>
 <div class="sidebar-state">
   <a

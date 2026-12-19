@@ -1,29 +1,24 @@
-{{- $params := .Site.Params -}}
+<script>
+  // Apply the tab's last state before the navigation is painted.
+  try {
+    if (sessionStorage.getItem('violet:header-collapsed') === '1') {
+      document.body.classList.add('header-collapsed');
+    }
+    if (sessionStorage.getItem('violet:focus') === '1') {
+      document.body.classList.add('letters-reading');
+    }
+  } catch {}
+</script>
 <div id="header-nav">
   <nav id="main-nav" aria-label="Primary navigation">
+    <a class="nav-wordmark" href="#header">{{ .Site.Title }}</a>
     {{- range .Site.Params.menu -}}
-      <a class="main-nav-link-wrap" href="{{ .url | relLangURL }}">
-        {{- if ne .icon false -}}
-          <div class='main-nav-icon icon {{ if or (and (eq .icon "e62b") ($params.icon_font)) (and (eq .icon "f6ad") (not $params.icon_font)) (not .icon) }}rotate{{ end }}'>
-            {{- if .icon -}}
-              {{- if and (strings.Contains .icon ".") (strings.Contains .icon "/") -}}
-                <img src="{{ .icon | relURL }}" alt="{{ .name }} icon" class="" style="height: 1em;">
-              {{- else -}}
-                &#x{{- .icon -}};
-              {{- end -}}
-            {{- else -}}
-              {{- if $params.icon_font -}}
-                &#xe62b;
-              {{- else -}}
-                &#xf6ad;
-              {{- end -}}
-            {{- end -}}
-          </div>
-        {{- end -}}
-        <span class="main-nav-link">{{ i18n .name }}</span>
+      <a class="main-nav-link-wrap" {{ if eq (strings.TrimRight "/" $.RelPermalink) (strings.TrimRight "/" (.url | relLangURL)) }}aria-current="page"{{ end }} href="{{ .url | relLangURL }}">
+        {{- partial "helpers/navIcon.html" .name -}}
+        <span>{{ i18n .name }}</span>
       </a>
     {{- end -}}
-    <a id="main-nav-toggle" class="nav-icon" aria-label="Toggle navigation" role="button"></a>
+    <a id="main-nav-toggle" class="nav-icon" aria-label="Toggle navigation" role="button">{{ partial "helpers/navIcon.html" "menu" }}</a>
   </nav>
   <nav id="sub-nav" aria-label="Secondary navigation">
     {{- /* 列表页有各自的 feed；文章页/普通页面没有 RSS 输出，回退到站点主 feed，
@@ -35,13 +30,19 @@
       {{- end -}}
     {{- end -}}
     {{- with $rss -}}
-      <a id="nav-rss-link" class="nav-icon" href="{{ .Permalink | relURL }}" title="{{ i18n "rss_feed" }}" aria-label="{{ i18n "rss_feed" }}" target="_blank"></a>
+      <a id="nav-rss-link" class="nav-icon" href="{{ .Permalink | relURL }}" aria-label="{{ i18n "rss_feed" }}" target="_blank"></a>
     {{- end -}}
+    <button type="button" class="letters-focus" aria-label="Focus mode" aria-pressed="false" hidden>
+      <svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true">
+        <path d="M12 6Q8 3 2 4.5v14Q8 17 12 20q4-3 10-1.5v-14Q16 3 12 6v14"/>
+        <path d="M16 4.3v7l1.7-1.4 1.7 1.4V4" fill="currentColor" stroke="none"/>
+      </svg>
+    </button>
     {{- if .Site.Params.algolia_search.enable -}}
       <div id="nav-search" class="nav-search">
         <span class="nav-search-icon" aria-hidden="true"></span>
         <input
-          id="nav-search-input"
+          id="nav-search-input" aria-keyshortcuts="Control+k Meta+k /"
           type="search"
           autocomplete="off"
           spellcheck="false"
@@ -128,16 +129,19 @@
     </nav>
   {{- end -}}
   {{- if .Site.Params.triangle_badge.enable -}}
-    <a href="{{ .Site.Params.triangle_badge.link }}" class="triangle-badge" title="{{ .Site.Params.triangle_badge.icon }}" target="_blank" rel="noopener nofollow noreferrer">
+    <a href="{{ .Site.Params.triangle_badge.link }}" class="triangle-badge" aria-label="{{ .Site.Params.triangle_badge.icon }}" target="_blank" rel="noopener nofollow noreferrer">
       <div class="icon icon-{{ .Site.Params.triangle_badge.icon }} triangle-badge-icon"></div>
     </a>
   {{- end -}}
 </div>
-<header id="header" aria-label="Site header">
+<header id="header" class="{{ if .IsHome }}letters-home{{ else if eq .Type "archives" }}letters-archives{{ else if and .IsPage (eq .Section "post") }}letters-post{{ else if eq .RelPermalink ("about/" | relLangURL) }}letters-about{{ end }}" aria-label="Site header">
   {{- $headerImage := .Params.banner | default .Params.cover -}}
+  {{- if and .IsPage (eq .Section "post") (not $headerImage) (ne .Params.banner false) (ne .Params.cover false) -}}
+    {{- $headerImage = partial "helpers/randomCover.html" . -}}
+  {{- end -}}
   {{- if and $headerImage (strings.HasPrefix $headerImage "rgb") -}}
     <picture></picture>
-    <img style="position: absolute;top: 0;left: 0;width: 100%;height: 180%;z-index: -2;display: block;background: {{ $headerImage | safeCSS }};mask: linear-gradient(to top, transparent, #fff 50%);"></img>
+    <img style="background: {{ $headerImage | safeCSS }};"></img>
   {{- else if $headerImage -}}
     <picture></picture>
     <img {{ if .Site.Params.material_theme.enable }}crossorigin="anonymous"{{ end }} fetchpriority="high" src="{{ $headerImage | relURL }}" alt="{{ .Title }}">
@@ -148,7 +152,7 @@
     {{- if in .Site.Params.mainSections .Type -}}
       {{- if and .Site.Params.cover (strings.HasPrefix .Site.Params.cover "rgb") -}}
         <picture></picture>
-        <img style="position: absolute;top: 0;left: 0;width: 100%;height: 180%;z-index: -2;display: block;background: {{ .Site.Params.cover | safeCSS }};mask: linear-gradient(to top, transparent, #fff 50%);"></img>
+        <img style="background: {{ .Site.Params.cover | safeCSS }};"></img>
       {{- else if .Site.Params.cover -}}
         <picture></picture>
         <img {{ if .Site.Params.material_theme.enable }}crossorigin="anonymous"{{ end }} fetchpriority="high" src="{{ .Site.Params.cover | relURL }}" alt="{{ .Title }}">
@@ -236,11 +240,9 @@
         </h2>
       {{- else -}}
         {{- $subtitle := "" -}}
-        {{- $useTyping := false -}}
+        {{- $typingLines := partial "helpers/subtitleTyping.html" . -}}
         {{- if .IsHome -}}
-          {{- if and (reflect.IsMap .Site.Params.subtitle) .Site.Params.subtitle.typing.enable -}}
-            {{- $useTyping = true -}}
-          {{- else if and (reflect.IsMap .Site.Params.subtitle) .Site.Params.subtitle.text -}}
+          {{- if and (reflect.IsMap .Site.Params.subtitle) .Site.Params.subtitle.text -}}
             {{- $subtitle = .Site.Params.subtitle.text -}}
           {{- else if and (not (reflect.IsMap .Site.Params.subtitle)) .Site.Params.subtitle -}}
             {{- $subtitle = .Site.Params.subtitle -}}
@@ -255,8 +257,8 @@
           {{- end -}}
         {{- end -}}
         <h2 id="subtitle-wrap" data-aos="{{ .Site.Params.animation.options.header.subTitle }}">
-          {{- if $useTyping -}}
-            <span id="subtitle"><span></span></span>
+          {{- if $typingLines -}}
+            <span id="subtitle" lang="ja"><span>{{ index $typingLines 0 }}</span></span>
           {{- else if $subtitle -}}
             <span id="subtitle">{{ $subtitle }}</span>
           {{- end -}}
@@ -265,3 +267,6 @@
     </div>
   </div>
 </header>
+{{- if ne .Type "404" -}}
+  <div class="cover-transition" aria-hidden="true"><span class="cover-seam"></span></div>
+{{- end -}}

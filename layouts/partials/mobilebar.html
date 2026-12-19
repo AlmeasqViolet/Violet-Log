@@ -1,0 +1,16 @@
+{{- $hasToc := partial "sidebar/hasToc.html" . -}}
+<nav id="mobile-nav" aria-label="Mobile navigation">
+  <div class="sidebar-wrap">
+    {{- if $hasToc -}}
+        {{- partial "sidebar/viewSwitch.html" . -}}
+        <div class="sidebar-toc-sidebar">
+          {{- partial "sidebar/tocBar.html" (dict "page" . "mobile" true) -}}
+        </div>
+        <div class="sidebar-common-sidebar hidden">
+          {{- partial "sidebar/commonBar.html" (dict "ctx" . "mobile" true) -}}
+        </div>
+    {{- else -}}
+      {{- partial "sidebar/commonBar.html" (dict "ctx" . "mobile" true) -}}
+    {{- end -}}
+  </div>
+</nav>

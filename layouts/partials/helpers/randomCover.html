@@ -1,0 +1,6 @@
+{{- /* Use the content path, independent of deployment URL and pagination. */ -}}
+{{- $cover := "" -}}
+{{- with hugo.Data.covers -}}
+  {{- $cover = index . (mod (hash.FNV32a $.Path) (len .)) -}}
+{{- end -}}
+{{- return $cover -}}

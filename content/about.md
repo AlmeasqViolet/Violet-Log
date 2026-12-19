@@ -6,7 +6,7 @@ lastmod: 2026-09-08
 comments: false
 ---
 
-欢迎你的访问！这里是 Violet 的杂谈日志。
+## 欢迎你的访问！这里是 Violet 的杂谈日志。
 
 我是 "AlmeasqViolet"，称我 "Violet" 就可以了，当然如果你喜欢其他称呼也当然可以，只是以前我经常被这样称呼。
 
