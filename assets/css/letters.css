@@ -262,13 +262,87 @@ html[data-cover-stage="moving"][data-cover-direction="up"] .cover-seam {
   display:block;width:100%;height:100%;object-fit:contain;
 }
 .random-image-overlay {position:absolute;inset:0;pointer-events:none}
+/* Same angular language as the Contents / Author switch, with a right-edge bar. */
 .random-image-draw:not([hidden]) {
-  display:block;width:100%;min-height:34px;margin-top:10px;padding:4px 10px;
-  border:1px solid var(--rule);border-radius:7px;background:transparent;
-  color:var(--violet);font:inherit;font-size:13px;cursor:pointer;
+  --switch-fill:#735098;
+  --switch-text:#503667;--switch-hover-text:#6f4393;--switch-glow:#ad75d0;
+  --switch-preview:color-mix(in srgb,var(--iris) 13%,transparent);
+  --switch-frame:color-mix(in srgb,var(--iris) 55%,var(--card));
+  --switch-frame-light:color-mix(in srgb,var(--iris) 24%,var(--card));
+  --switch-track:color-mix(in srgb,var(--iris) 7%,var(--card));
+  position:relative;display:flex;align-items:center;justify-content:center;
+  box-sizing:border-box;width:100%;min-height:36px;margin-top:10px;padding:4px 16px 4px 10px;
+  border:1px solid var(--switch-frame);border-block-end-width:3px;border-radius:0;
+  background:var(--switch-track);
+  box-shadow:0 0 0 1px var(--switch-frame-light),0 3px 8px var(--color-shadow);
+  color:var(--switch-text);font:inherit;font-size:13px;font-weight:650;letter-spacing:.015em;
+  cursor:pointer;overflow:hidden;
 }
-.random-image-draw:is(:hover,:focus-visible):not(:disabled) {background:var(--wash)}
-.random-image-draw:disabled {opacity:.65;cursor:wait}
+:root[data-theme="dark"] .random-image-draw:not([hidden]) {
+  --switch-fill:#634388;
+  --switch-text:#dbc6ed;--switch-hover-text:#fff;--switch-glow:#f1dbff;
+  --switch-preview:color-mix(in srgb,var(--iris) 16%,transparent);
+}
+.random-image-draw:not([hidden])::after {
+  content:'';position:absolute;z-index:3;inset-block:0;inset-inline-end:0;width:4px;background:var(--iris);
+}
+/* While drawing, the bar glides left with momentum, then smoothly eases back. */
+.random-image-draw.is-drawing:not([hidden])::after {
+  animation:draw-bar-slide var(--draw-duration,1.5s) infinite;will-change:transform;
+}
+.random-image-draw .random-image-draw-label {display:block;position:relative;z-index:1;line-height:1}
+.random-image-draw .random-image-draw-label-light {
+  position:absolute;z-index:2;inset:0;box-sizing:border-box;padding:inherit;
+  display:flex;align-items:center;justify-content:center;color:#fff;
+  clip-path:inset(0 0 0 100%);pointer-events:none;
+}
+.random-image-draw.is-drawing .random-image-draw-label-light {
+  animation:draw-label-invert var(--draw-duration,1.5s) infinite;
+}
+/* The area the bar has passed is the same solid violet as the switch, with white text. */
+.random-image-draw.is-drawing:not([hidden]) {
+  background-image:linear-gradient(var(--switch-fill),var(--switch-fill));
+  background-repeat:no-repeat;background-position:right center;background-size:0 100%;
+  animation:draw-bar-wash var(--draw-duration,1.5s) infinite;
+}
+@keyframes draw-label-invert {
+  0% {clip-path:inset(0 0 0 100%);animation-timing-function:cubic-bezier(.16,.8,.3,1)}
+  42% {
+    clip-path:inset(0 0 0 calc(100% - var(--draw-travel,24px) - 4px));
+    animation-timing-function:cubic-bezier(.4,0,.2,1);
+    animation-timing-function:var(--draw-return,cubic-bezier(.4,0,.2,1));
+  }
+  86%,100% {clip-path:inset(0 0 0 100%)}
+}
+@keyframes draw-bar-wash {
+  0% {background-size:0 100%;animation-timing-function:cubic-bezier(.16,.8,.3,1)}
+  42% {
+    background-size:calc(var(--draw-travel,24px) + 4px) 100%;
+    animation-timing-function:cubic-bezier(.4,0,.2,1);
+    animation-timing-function:var(--draw-return,cubic-bezier(.4,0,.2,1));
+  }
+  86%,100% {background-size:0 100%}
+}
+@keyframes draw-bar-slide {
+  0% {transform:translateX(0);animation-timing-function:cubic-bezier(.16,.8,.3,1)}
+  42% {
+    transform:translateX(calc(-1 * var(--draw-travel,24px)));
+    animation-timing-function:cubic-bezier(.4,0,.2,1);
+    animation-timing-function:var(--draw-return,cubic-bezier(.4,0,.2,1));
+  }
+  86%,100% {transform:translateX(0)}
+}
+@media (prefers-reduced-motion:reduce) {
+  .random-image-draw.is-drawing:not([hidden]),
+  .random-image-draw.is-drawing:not([hidden])::after,
+  .random-image-draw.is-drawing .random-image-draw-label-light {animation:none}
+}
+.random-image-draw:is(:hover,:focus-visible):not(:disabled) {
+  background-color:var(--switch-preview);color:var(--switch-hover-text);
+  text-shadow:0 0 7px color-mix(in srgb,var(--switch-glow) 70%,transparent);
+}
+.random-image-draw:active:not(:disabled) {background-color:var(--switch-preview)}
+.random-image-draw:disabled {opacity:1;cursor:wait}
 .random-image-status {
   position:absolute;width:1px;height:1px;padding:0;overflow:hidden;
   clip-path:inset(50%);white-space:nowrap;
@@ -278,7 +352,7 @@ html[data-cover-stage="moving"][data-cover-direction="up"] .cover-seam {
 #main .article-entry p {margin:1.25em 0;line-height:inherit}
 #main .article-entry h2 {margin-top:2em;padding-left:14px;border-left:4px solid var(--iris);border-bottom:1px solid var(--rule);color:var(--ink);line-height:1.55}
 #main .article-entry h2::after {display:none}
-#main .article-entry blockquote {margin:1em 0;padding:8px 1.15em;border:1px solid var(--rule);border-left:4px solid var(--iris);border-radius:4px 16px 16px 4px;background:var(--wash);color:var(--ink)}
+#main .article-entry blockquote {margin:1em 0;padding:10px 1.2em;border:1px solid var(--rule);border-left:4px solid var(--iris);border-radius:0;background:var(--wash);color:var(--ink)}
 #main .article-entry blockquote > p {margin:0;line-height:1.7}
 #main .article-entry blockquote > p + p {margin-block-start:.65em}
 #main .article-entry a {color:var(--violet);text-underline-offset:4px}
@@ -404,6 +478,7 @@ body.header-collapsed #sidebar .sidebar-wrapper-container.sticky {--sidebar-top:
 .sidebar-view-switch::before {
   content:'';position:absolute;z-index:-1;inset-block:0;inset-inline-start:0;
   box-sizing:border-box;width:50%;
+  border-inline-end:4px solid var(--iris);
   background:var(--switch-fill);
   box-shadow:inset 0 1px 0 rgb(255 255 255 / .12);
   pointer-events:none;transition:transform .32s cubic-bezier(.25,.8,.35,1);

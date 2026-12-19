@@ -33,6 +33,19 @@
       const next = choices[Math.floor(Math.random() * choices.length)];
       const candidate = new Image();
       button.disabled = true;
+      const maxTravel = Math.max(12, button.clientWidth - 4);
+      const travel = maxTravel * (0.22 + Math.random() * 0.78);
+      button.style.setProperty('--draw-travel', `${travel.toFixed(1)}px`);
+      button.style.setProperty('--draw-duration', `${(1.25 + Math.random() * 0.65).toFixed(2)}s`);
+      const returns = [
+        'cubic-bezier(.4,0,.2,1)',
+        'cubic-bezier(.55,0,.25,1)',
+        'cubic-bezier(.3,0,.12,1)',
+        'cubic-bezier(.6,0,.15,1)',
+        'cubic-bezier(.25,0,.35,1)'
+      ];
+      button.style.setProperty('--draw-return', returns[Math.floor(Math.random() * returns.length)]);
+      button.classList.add('is-drawing');
       status.textContent = '';
       candidate.onload = async () => {
         try { await candidate.decode?.(); } catch {}
@@ -52,10 +65,12 @@
         preview.closest('.sidebar-image-link')?.setAttribute('href', next);
         candidate.remove();
         button.disabled = false;
+        button.classList.remove('is-drawing');
         status.textContent = 'New image displayed.';
       };
       candidate.onerror = () => {
         button.disabled = false;
+        button.classList.remove('is-drawing');
         status.textContent = 'Could not load the image. Try again.';
       };
       candidate.src = next;

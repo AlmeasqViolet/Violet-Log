@@ -13,7 +13,10 @@
           <img class="random-image-preview" src="{{ $initial }}" alt="" loading="lazy" decoding="async">
         </a>
         {{- if gt (len $images) 1 -}}
-          <button type="button" class="random-image-draw" hidden>Draw</button>
+          <button type="button" class="random-image-draw" hidden>
+            <span class="random-image-draw-label">Draw</span>
+            <span class="random-image-draw-label random-image-draw-label-light" aria-hidden="true">Draw</span>
+          </button>
           <p class="random-image-status" role="status"></p>
         {{- end -}}
       </div>
