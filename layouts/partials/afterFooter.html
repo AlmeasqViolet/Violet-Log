@@ -230,17 +230,651 @@
         {{- else -}}
         const PhotoSwipeLightbox = (await safeImport("{{ $photoswipe_lightbox }}", "{{ $photoswipe_lightbox_integrity }}")).default;
         {{- end -}}
+
+        const photoSwipePadding = viewportSize => {
+          const fsElement = document.fullscreenElement;
+          const isFullscreen = fsElement === document.documentElement || fsElement === document.body || Boolean(fsElement?.classList?.contains('pswp'));
+          const narrow = viewportSize.x <= 640;
+          if (isFullscreen) {
+            return narrow
+              ? { top: 64, bottom: 150, left: 12, right: 12 }
+              : { top: 68, bottom: 100, left: 12, right: 12 };
+          }
+          const side = Math.round(viewportSize.x * (narrow ? .06 : .17));
+          return {
+            top: Math.round(viewportSize.y * (narrow ? .12 : .15)),
+            bottom: Math.min(Math.round(viewportSize.y * .42), Math.max(narrow ? 112 : 96, Math.round(viewportSize.y * .17))),
+            left: side,
+            right: side,
+          };
+        };
+        const photoSwipeZoomDuration = () => matchMedia('(prefers-reduced-motion: reduce), (update: slow)').matches ? 0 : 280;
+        const photoSwipeOptions = {
+          initialZoomLevel: 'fit',
+          showHideAnimationType: 'fade',
+          maxWidthToAnimate: Infinity,
+          easing: 'cubic-bezier(.24,.72,.32,1)',
+          showAnimationDuration: 380,
+          hideAnimationDuration: 240,
+          zoomAnimationDuration: photoSwipeZoomDuration(),
+          paddingFn: photoSwipePadding,
+          bgOpacity: 1,
+          zoom: false,
+          maxZoomLevel: 16,
+        };
+        const LOADED_FULL_KEY = 'violet:loaded-full-images';
+        let loadedFullImages = null;
+        const fullImageCache = () => {
+          if (loadedFullImages) return loadedFullImages;
+          try {
+            const parsed = JSON.parse(sessionStorage.getItem(LOADED_FULL_KEY) || '[]');
+            loadedFullImages = new Set(Array.isArray(parsed) ? parsed : []);
+          } catch {
+            loadedFullImages = new Set();
+          }
+          return loadedFullImages;
+        };
+        const isLoadedFullImage = url => {
+          if (!url) return false;
+          const cache = fullImageCache();
+          if (cache.has(url)) return true;
+          try {
+            const parsed = JSON.parse(sessionStorage.getItem(LOADED_FULL_KEY) || '[]');
+            if (Array.isArray(parsed) && parsed.includes(url)) {
+              parsed.forEach(item => cache.add(item));
+              return true;
+            }
+          } catch {}
+          return false;
+        };
+        const markLoadedFullImage = url => {
+          if (!url) return;
+          const cache = fullImageCache();
+          if (cache.has(url)) return;
+          cache.add(url);
+          try {
+            sessionStorage.setItem(LOADED_FULL_KEY, JSON.stringify(Array.from(cache).slice(-80)));
+          } catch {}
+        };
+        const photoSwipeIcon = name => {
+          const icons = {
+            'zoom-out': '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5M8 11h6"/>',
+            'zoom-in': '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5M8 11h6M11 8v6"/>',
+            'fit': '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><rect x="9" y="9" width="6" height="6" rx="1"/>',
+            'actual': '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1" fill="currentColor" stroke="none"/><path d="M4 4l5 5M20 20l-5-5"/>',
+            'fullscreen': '<path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/>',
+            'fullscreen-exit': '<path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/>',
+            'chevron-down': '<path d="m6 9 6 6 6-6"/>',
+          };
+          return '<svg class="pswp-tool-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (icons[name] || '') + '</svg>';
+        };
+        const photoSwipeImageOf = element => {
+          if (!element) return null;
+          if (element.tagName === 'IMG') return element;
+          return element.querySelector?.('img') || null;
+        };
+        const enhancePhotoSwipe = (lightbox, options = {}) => {
+          const zerochan = Boolean(options.zerochan);
+          const toggleCenteredZoom = (event, allowClose = false) => {
+            const pswp = lightbox.pswp;
+            const slide = pswp?.currSlide;
+            if (!slide) return;
+            event.preventDefault();
+            if (slide.isZoomable() && slide.zoomLevels.secondary !== slide.zoomLevels.initial) {
+              slide.toggleZoom();
+            } else if (allowClose && pswp.options.clickToCloseNonZoomable) {
+              pswp.close();
+            }
+          };
+          lightbox.on('imageClickAction', event => toggleCenteredZoom(event, true));
+          lightbox.on('doubleTapAction', event => toggleCenteredZoom(event));
+          lightbox.on('wheel', event => {
+            const pswp = lightbox.pswp;
+            const { ctrlKey, deltaY, deltaMode } = event.originalEvent;
+            if (!ctrlKey && !pswp?.options.wheelToZoom) return;
+            event.preventDefault();
+            const slide = pswp?.currSlide;
+            if (!slide?.isZoomable()) return;
+            const step = deltaMode === 1 ? .05 : deltaMode === 2 ? 1 : .002;
+            slide.zoomTo(slide.currZoomLevel * 2 ** (-deltaY * step), null, 0);
+          });
+          const playImageMotion = (target, frames, duration) => {
+            if (!photoSwipeZoomDuration() || !target?.animate) return;
+            return target.animate(frames, { duration, easing: 'cubic-bezier(.22,.72,.26,1)' });
+          };
+          const reconcileImageSize = (slide, element) => {
+            if (!slide || !element?.naturalWidth || !element.naturalHeight) return;
+            const width = element.naturalWidth;
+            const height = element.naturalHeight;
+            if (slide.width === width && slide.height === height) return;
+            // Correct stale thumbnail metadata with the decoded image, not its CSS box.
+            slide.data.width = slide.data.w = slide.content.width = slide.width = width;
+            slide.data.height = slide.data.h = slide.content.height = slide.height = height;
+            slide.resize();
+            slide.updateContentSize(true);
+          };
+          const revealImage = element => {
+            if (!element || element.tagName !== 'IMG' || element.dataset.pswpRevealed === '1') return;
+            element.dataset.pswpRevealed = '1';
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            element.classList.add('pswp-custom-reveal');
+
+          };
+          const watchCurrentImage = () => {
+            const element = lightbox.pswp?.currSlide?.content?.element;
+            if (!element || element.tagName !== 'IMG') return;
+            if (element.complete) {
+              reconcileImageSize(lightbox.pswp.currSlide, element);
+              revealImage(element);
+            }
+          };
+          let lastSlide;
+          let slideMotion;
+          const animateCurrentSlide = (frames, duration) => {
+            slideMotion?.cancel();
+            // The holder owns horizontal swipe; the zoom container owns scale and pan.
+            // Individual translate on the zoom container composes with its transform.
+            slideMotion = playImageMotion(lightbox.pswp?.currSlide?.container, frames, duration);
+          };
+          lightbox.on('openingAnimationStart', () => {
+            animateCurrentSlide([
+              { translate: '0 14px', filter: 'blur(5px)' },
+              { translate: '0 0', filter: 'blur(0px)' }
+            ], 380);
+          });
+          lightbox.on('closingAnimationStart', () => {
+            animateCurrentSlide([
+              { translate: '0 0', filter: 'blur(0px)' },
+              { translate: '0 9px', filter: 'blur(4px)' }
+            ], 240);
+          });
+          lightbox.on('afterInit', watchCurrentImage);
+          lightbox.on('change', () => {
+            watchCurrentImage();
+            const pswp = lightbox.pswp;
+            const index = pswp?.currIndex;
+            if (lastSlide !== undefined && index !== lastSlide && pswp.opener.isOpen) {
+              const count = pswp.getNumItems();
+              let step = index - lastSlide;
+              if (pswp.canLoop() && Math.abs(step) > count / 2) step -= Math.sign(step) * count;
+              animateCurrentSlide([
+                { opacity: .32, translate: `${Math.sign(step) * 16}px 0` },
+                { opacity: 1, translate: '0 0' }
+              ], 290);
+            }
+            lastSlide = index;
+          });
+          lightbox.on('destroy', () => {
+            slideMotion?.cancel();
+            lastSlide = undefined;
+          });
+          lightbox.on('loadComplete', event => {
+            if (event.isError) return;
+            reconcileImageSize(event.slide, event.content?.element);
+            revealImage(event.content?.element);
+          });
+          lightbox.on('uiRegister', () => {
+            const pswp = lightbox.pswp;
+            if (!pswp?.ui) return;
+            pswp.ui.registerElement({
+              name: 'customInfo',
+              className: 'pswp__custom-ui',
+              order: 30,
+              isButton: false,
+              appendTo: 'root',
+              onInit: (el, pswp) => {
+                el.setAttribute('role', 'group');
+                el.setAttribute('aria-label', 'Image information and actions');
+                const info = document.createElement('div');
+                info.className = 'pswp__custom-info';
+                const title = document.createElement('a');
+                title.className = 'pswp__custom-title';
+                title.target = '_blank';
+                title.rel = 'noopener noreferrer';
+                const meta = document.createElement('div');
+                meta.className = 'pswp__custom-meta';
+                const dims = document.createElement('span');
+                dims.className = 'pswp__custom-dims';
+                meta.append(dims);
+                info.append(title, meta);
+
+                const tools = document.createElement('div');
+                tools.className = 'pswp__custom-tools';
+                const makeButton = (iconName, action, ariaLabel, container = tools) => {
+                  const button = document.createElement('button');
+                  button.type = 'button';
+                  button.className = 'pswp-custom-tool';
+                  button.innerHTML = photoSwipeIcon(iconName);
+                  button.title = ariaLabel;
+                  button.setAttribute('aria-label', ariaLabel);
+                  button.dataset.action = action;
+                  container.appendChild(button);
+                  return button;
+                };
+                const zoomCluster = document.createElement('div');
+                zoomCluster.className = 'pswp-zoom-cluster';
+                const zoomOut = makeButton('zoom-out', 'zoom-out', 'Zoom out', zoomCluster);
+                const zoomSlider = document.createElement('input');
+                zoomSlider.type = 'range';
+                zoomSlider.className = 'pswp-zoom-slider';
+                zoomSlider.step = '1';
+                zoomSlider.setAttribute('aria-label', 'Zoom');
+                zoomCluster.appendChild(zoomSlider);
+                const zoomIn = makeButton('zoom-in', 'zoom-in', 'Zoom in', zoomCluster);
+                const zoomPicker = document.createElement('div');
+                zoomPicker.className = 'pswp-zoom-picker';
+                const zoomBox = document.createElement('div');
+                zoomBox.className = 'pswp-zoom-select';
+                const zoomInput = document.createElement('input');
+                zoomInput.type = 'text';
+                zoomInput.className = 'pswp-zoom-input';
+                zoomInput.autocomplete = 'off';
+                zoomInput.spellcheck = false;
+                zoomInput.setAttribute('inputmode', 'decimal');
+                zoomInput.setAttribute('aria-label', 'Zoom percentage, fill, or fit');
+                const zoomToggle = document.createElement('button');
+                zoomToggle.type = 'button';
+                zoomToggle.className = 'pswp-zoom-toggle';
+                zoomToggle.setAttribute('aria-label', 'Zoom presets');
+                zoomToggle.setAttribute('aria-haspopup', 'listbox');
+                zoomToggle.setAttribute('aria-expanded', 'false');
+                zoomToggle.innerHTML = photoSwipeIcon('chevron-down');
+                zoomBox.append(zoomInput, zoomToggle);
+                const zoomMenu = document.createElement('div');
+                zoomMenu.className = 'pswp-zoom-menu';
+                zoomMenu.setAttribute('role', 'listbox');
+                zoomMenu.hidden = true;
+                zoomPicker.append(zoomBox, zoomMenu);
+                zoomCluster.appendChild(zoomPicker);
+                const fitButton = makeButton('fit', 'fit', 'Fit to window');
+                const actualButton = makeButton('actual', 'actual', 'Actual size');
+                const fullscreenButton = makeButton('fullscreen', 'fullscreen', 'Enter fullscreen');
+                tools.prepend(zoomCluster);
+                const dock = document.createElement('div');
+                dock.className = 'pswp__custom-dock';
+                dock.append(info, tools);
+                el.append(dock);
+
+                let zoomMenuOpen = false;
+                let zoomBackdrop = null;
+                const closeZoomMenu = () => {
+                  if (!zoomMenuOpen) return;
+                  zoomMenuOpen = false;
+                  zoomMenu.hidden = true;
+                  zoomPicker.classList.remove('is-open');
+                  zoomBox.classList.remove('is-open');
+                  zoomToggle.setAttribute('aria-expanded', 'false');
+                  if (zoomBackdrop) {
+                    zoomBackdrop.remove();
+                    zoomBackdrop = null;
+                  }
+                  document.removeEventListener('keydown', handleZoomMenuKeydown, true);
+                };
+                const handleZoomMenuKeydown = event => {
+                  if (!zoomMenuOpen || event.key !== 'Escape') return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  closeZoomMenu();
+                };
+                const buildZoomMenu = () => {
+                  zoomMenu.replaceChildren();
+                  const slide = pswp.currSlide;
+                  if (!slide) return;
+                  const current = Math.round(slide.currZoomLevel * 100);
+                  const values = Array.from(new Set([1600, 800, 400, 200, 100, current])).sort((a, b) => b - a);
+                  const addOption = (label, data, isCurrent) => {
+                    const option = document.createElement('button');
+                    option.type = 'button';
+                    option.className = 'pswp-zoom-option';
+                    option.setAttribute('role', 'option');
+                    option.textContent = label;
+                    if (data.percent !== undefined) option.dataset.percent = String(data.percent);
+                    if (data.mode) option.dataset.mode = data.mode;
+                    if (isCurrent) {
+                      option.classList.add('is-current');
+                      option.setAttribute('aria-selected', 'true');
+                    }
+                    zoomMenu.appendChild(option);
+                  };
+                  values.forEach(value => addOption(value + '%', { percent: value }, value === current));
+                  addOption('Fill', { mode: 'fill' }, false);
+                  addOption('Fit', { mode: 'fit' }, false);
+                };
+                const openZoomMenu = () => {
+                  if (zoomMenuOpen) return;
+                  buildZoomMenu();
+                  zoomMenuOpen = true;
+                  zoomMenu.hidden = false;
+                  zoomPicker.classList.add('is-open');
+                  zoomBox.classList.add('is-open');
+                  zoomToggle.setAttribute('aria-expanded', 'true');
+                  zoomBackdrop = document.createElement('div');
+                  zoomBackdrop.className = 'pswp-zoom-backdrop';
+                  zoomBackdrop.addEventListener('pointerdown', event => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                  });
+                  zoomBackdrop.addEventListener('click', event => {
+                    event.stopPropagation();
+                    closeZoomMenu();
+                  });
+                  pswp.element.appendChild(zoomBackdrop);
+                  document.addEventListener('keydown', handleZoomMenuKeydown, true);
+                  if (isFullscreen()) showFsZone('bottom');
+                };
+                zoomToggle.addEventListener('click', event => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  if (zoomMenuOpen) closeZoomMenu(); else openZoomMenu();
+                });
+                zoomMenu.addEventListener('click', event => {
+                  const option = event.target instanceof Element ? event.target.closest('.pswp-zoom-option') : null;
+                  if (!option) return;
+                  const slide = pswp.currSlide;
+                  if (!slide) return;
+                  let target = slide.currZoomLevel;
+                  if (option.dataset.mode === 'fit') target = slide.zoomLevels.fit;
+                  else if (option.dataset.mode === 'fill') target = slide.zoomLevels.fill;
+                  else target = Number(option.dataset.percent) / 100;
+                  target = Math.min(slide.zoomLevels.max, Math.max(slide.zoomLevels.min, target));
+                  slide.zoomTo(target, null, photoSwipeZoomDuration());
+                  closeZoomMenu();
+                });
+                zoomSlider.addEventListener('input', () => {
+                  closeZoomMenu();
+                  const slide = pswp.currSlide;
+                  if (!slide) return;
+                  const minZoom = Math.max(0.0001, slide.zoomLevels.min);
+                  const maxZoom = Math.max(minZoom, slide.zoomLevels.max);
+                  const ratio = maxZoom / minZoom;
+                  const position = Number(zoomSlider.value) / 1000;
+                  const target = ratio > 1 ? minZoom * Math.pow(ratio, position) : minZoom;
+                  if (Math.abs(target - slide.currZoomLevel) < 0.001) return;
+                  slide.zoomTo(Math.min(maxZoom, Math.max(minZoom, target)), null, 0);
+                });
+                const updateZoomInput = () => {
+                  const slide = pswp.currSlide;
+                  if (!slide) return;
+                  zoomInput.value = Math.round((slide.currZoomLevel || 1) * 100) + '%';
+                };
+                const applyZoomInput = () => {
+                  const slide = pswp.currSlide;
+                  if (!slide) return;
+                  const raw = zoomInput.value.trim().toLowerCase();
+                  if (!raw) {
+                    updateZoomInput();
+                    return;
+                  }
+                  let target = null;
+                  if (raw === 'fill') target = slide.zoomLevels.fill;
+                  else if (raw === 'fit') target = slide.zoomLevels.fit;
+                  else if (raw === '1:1') target = 1;
+                  else {
+                    const match = raw.match(/^(-?\d+(?:\.\d+)?)\s*%?$/);
+                    if (match) target = Number(match[1]) / 100;
+                  }
+                  if (target === null) {
+                    updateZoomInput();
+                    return;
+                  }
+                  target = Math.min(slide.zoomLevels.max, Math.max(slide.zoomLevels.min, target));
+                  slide.zoomTo(target, null, photoSwipeZoomDuration());
+                  updateZoomInput();
+                };
+                zoomInput.addEventListener('focus', () => zoomInput.select());
+                zoomInput.addEventListener('keydown', event => {
+                  event.stopPropagation();
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    applyZoomInput();
+                    zoomInput.blur();
+                  }
+                  if (event.key === 'Escape') {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    updateZoomInput();
+                    zoomInput.blur();
+                  }
+                });
+                zoomInput.addEventListener('change', applyZoomInput);
+                zoomSlider.addEventListener('keydown', event => event.stopPropagation());
+                const zoomBy = factor => {
+                  const slide = pswp.currSlide;
+                  if (!slide) return;
+                  const target = Math.min(slide.zoomLevels.max, Math.max(slide.zoomLevels.min, slide.currZoomLevel * factor));
+                  if (Math.abs(target - slide.currZoomLevel) < 0.001) return;
+                  slide.zoomTo(target, null, photoSwipeZoomDuration());
+                };
+                const zoomTo = target => {
+                  const slide = pswp.currSlide;
+                  if (!slide) return;
+                  const clamped = Math.min(slide.zoomLevels.max, Math.max(slide.zoomLevels.min, target));
+                  if (Math.abs(clamped - slide.currZoomLevel) < 0.001) return;
+                  slide.zoomTo(clamped, null, photoSwipeZoomDuration());
+                };
+                tools.addEventListener('click', event => {
+                  const button = event.target instanceof Element ? event.target.closest('button[data-action]') : null;
+                  if (!button) return;
+                  closeZoomMenu();
+                  const action = button.dataset.action;
+                  if (action === 'zoom-out') zoomBy(1 / 1.25);
+                  if (action === 'zoom-in') zoomBy(1.25);
+                  if (action === 'fit' && pswp.currSlide) zoomTo(pswp.currSlide.zoomLevels.fit);
+                  if (action === 'actual') zoomTo(1);
+                  if (action === 'fullscreen') {
+                    const fsElement = document.fullscreenElement;
+                    const active = Boolean(fsElement && fsElement.contains(pswp.element));
+                    if (active) {
+                      document.exitFullscreen?.();
+                    } else if (pswp.element.requestFullscreen) {
+                      pswp.element.requestFullscreen().catch(() => {});
+                    }
+                  }
+                });
+                el.addEventListener('click', event => {
+                  if (zoomMenuOpen && !(event.target instanceof Element && event.target.closest('.pswp-zoom-picker'))) closeZoomMenu();
+                  event.stopPropagation();
+                });
+                el.addEventListener('pointerdown', event => event.stopPropagation());
+                el.addEventListener('pointerup', event => event.stopPropagation());
+
+                let scheduled = 0;
+                const update = () => {
+                  const slide = pswp.currSlide;
+                  if (!slide) return;
+                  const element = slide.data?.element;
+                  const link = element?.tagName === 'A' ? element : element?.querySelector?.('a');
+                  const img = photoSwipeImageOf(element);
+                  const zerochanId = img?.dataset?.id || link?.dataset?.id || '';
+                  let displayTitle = (img?.alt || img?.title || link?.getAttribute('title') || '').trim();
+                  if (zerochan && zerochanId) displayTitle = 'Zerochan #' + zerochanId;
+                  title.textContent = displayTitle || 'Image';
+                  const width = Math.round(slide.width || 0);
+                  const height = Math.round(slide.height || 0);
+                  dims.textContent = width && height ? width + ' × ' + height : '';
+                  const currentPercent = Math.round((slide.currZoomLevel || 1) * 100);
+                  if (document.activeElement !== zoomInput) zoomInput.value = currentPercent + '%';
+                  const minZoom = Math.max(0.0001, slide.zoomLevels.min || 0.01);
+                  const maxZoom = Math.max(minZoom, slide.zoomLevels.max || 1);
+                  const currentZoom = Math.min(maxZoom, Math.max(minZoom, slide.currZoomLevel || minZoom));
+                  const logRange = Math.log(maxZoom / minZoom);
+                  const sliderPosition = logRange > 0 ? Math.log(currentZoom / minZoom) / logRange : 0;
+                  const sliderValue = Math.round(Math.min(1, Math.max(0, sliderPosition)) * 1000);
+                  zoomSlider.min = '0';
+                  zoomSlider.max = '1000';
+                  zoomSlider.value = String(sliderValue);
+                  zoomSlider.style.setProperty('--zoom-progress', (sliderValue / 10).toFixed(2) + '%');
+                  zoomSlider.setAttribute('aria-valuetext', currentPercent + '%');
+                  zoomOut.disabled = slide.currZoomLevel <= slide.zoomLevels.min + 0.001;
+                  zoomIn.disabled = slide.currZoomLevel >= slide.zoomLevels.max - 0.001;
+                  const atFit = Math.abs(slide.currZoomLevel - slide.zoomLevels.fit) < 0.01;
+                  const atActual = Math.abs(slide.currZoomLevel - 1) < 0.01;
+                  fitButton.classList.toggle('is-active', atFit);
+                  fitButton.setAttribute('aria-pressed', String(atFit));
+                  actualButton.classList.toggle('is-active', atActual);
+                  actualButton.setAttribute('aria-pressed', String(atActual));
+                  if (zerochan && /^\d+$/.test(zerochanId)) {
+                    title.href = 'https://www.zerochan.net/' + zerochanId;
+                    title.title = 'Open on Zerochan';
+                  } else {
+                    title.removeAttribute('href');
+                    title.removeAttribute('title');
+                  }
+                  const canFullscreen = typeof pswp.element.requestFullscreen === 'function';
+                  const fsElement = document.fullscreenElement;
+                  const isFs = Boolean(fsElement && fsElement.contains(pswp.element));
+                  fullscreenButton.hidden = !canFullscreen;
+                  fullscreenButton.innerHTML = photoSwipeIcon(isFs ? 'fullscreen-exit' : 'fullscreen');
+                  fullscreenButton.title = isFs ? 'Exit fullscreen' : 'Enter fullscreen';
+                  fullscreenButton.setAttribute('aria-label', fullscreenButton.title);
+                  fullscreenButton.classList.toggle('is-active', isFs);
+                  fullscreenButton.setAttribute('aria-pressed', String(isFs));
+                };
+                const schedule = () => {
+                  if (scheduled) return;
+                  scheduled = requestAnimationFrame(() => {
+                    scheduled = 0;
+                    update();
+                  });
+                };
+                let touchHideTimer = 0;
+                const isFullscreen = () => {
+                  const fsElement = document.fullscreenElement;
+                  return Boolean(fsElement && fsElement.contains(pswp.element));
+                };
+                const fsZones = { top: false, bottom: false, side: false };
+                const fsHideTimers = { top: 0, bottom: 0, side: 0 };
+                const showFsZone = zone => {
+                  if (fsHideTimers[zone]) {
+                    clearTimeout(fsHideTimers[zone]);
+                    fsHideTimers[zone] = 0;
+                  }
+                  fsZones[zone] = true;
+                  pswp.element.classList.add('pswp--fs-' + zone);
+                };
+                const hideFsZone = zone => {
+                  if (!fsZones[zone] || fsHideTimers[zone]) return;
+                  fsHideTimers[zone] = setTimeout(() => {
+                    fsHideTimers[zone] = 0;
+                    fsZones[zone] = false;
+                    pswp.element.classList.remove('pswp--fs-' + zone);
+                  }, 320);
+                };
+                const clearFsZones = () => {
+                  Object.keys(fsZones).forEach(zone => {
+                    if (fsHideTimers[zone]) {
+                      clearTimeout(fsHideTimers[zone]);
+                      fsHideTimers[zone] = 0;
+                    }
+                    fsZones[zone] = false;
+                    pswp.element.classList.remove('pswp--fs-' + zone);
+                  });
+                  clearTimeout(touchHideTimer);
+                  touchHideTimer = 0;
+                };
+                let fullscreenReveal;
+                const handleFullscreenChange = () => {
+                  requestAnimationFrame(() => {
+                    if (pswp.isDestroying) return;
+                    closeZoomMenu();
+                    const active = isFullscreen();
+                    pswp.element.classList.toggle('pswp--fs', active);
+                    clearFsZones();
+                    if (!active) pswp.element.classList.add('pswp--ui-visible');
+                    pswp.updateSize(true);
+                    const slide = pswp.currSlide;
+                    if (slide) slide.zoomTo(slide.zoomLevels.fit, null, 0);
+                    fullscreenReveal?.cancel();
+                    // The native viewport has already resized. Animate the image layer only.
+                    fullscreenReveal = playImageMotion(pswp.scrollWrap, active ? [
+                      { opacity: .3, clipPath: 'inset(0 12% 0 12%)' },
+                      { opacity: 1, clipPath: 'inset(0)' }
+                    ] : [
+                      { opacity: .42, translate: '0 -10px', filter: 'blur(4px)' },
+                      { opacity: 1, translate: '0 0', filter: 'blur(0px)' }
+                    ], active ? 420 : 320);
+                    schedule();
+                  });
+                };
+                const handleFsPointerMove = event => {
+                  if (!isFullscreen()) return;
+                  if (event.sourceCapabilities?.firesTouchEvents) return;
+                  if (zoomMenuOpen) {
+                    showFsZone('bottom');
+                    return;
+                  }
+                  const width = window.innerWidth;
+                  const height = window.innerHeight;
+                  const x = event.clientX;
+                  const y = event.clientY;
+                  const edge = 4;
+                  const barHeight = el.offsetHeight;
+                  const barBottom = parseFloat(getComputedStyle(el).bottom) || 0;
+                  const topBarHeight = pswp.topBar?.offsetHeight || 60;
+                  const arrowWidth = 76;
+                  const topZone = y <= topBarHeight + 10;
+                  const bottomEdge = y >= height - edge;
+                  const sideEdge = x <= edge || x >= width - edge;
+                  const bottomStay = y >= height - (barHeight + barBottom + 10);
+                  const sideStay = x <= arrowWidth + 12 || x >= width - (arrowWidth + 12);
+                  if (topZone) showFsZone('top'); else hideFsZone('top');
+                  if (fsZones.bottom ? bottomStay : bottomEdge) showFsZone('bottom'); else hideFsZone('bottom');
+                  if (fsZones.side ? sideStay : sideEdge) showFsZone('side'); else hideFsZone('side');
+                };
+                const handleFsPointerDown = event => {
+                  if (!isFullscreen() || event.pointerType === 'mouse' || zoomMenuOpen) return;
+                  showFsZone('top'); showFsZone('bottom'); showFsZone('side');
+                  clearTimeout(touchHideTimer);
+                  touchHideTimer = setTimeout(clearFsZones, 3200);
+                };
+                const handleFsMouseLeave = () => {
+                  if (!isFullscreen() || zoomMenuOpen) return;
+                  hideFsZone('top'); hideFsZone('bottom'); hideFsZone('side');
+                };
+                pswp.on('keydown', event => {
+                  if (event.originalEvent?.key === 'Escape' && isFullscreen()) {
+                    event.preventDefault();
+                    document.exitFullscreen?.();
+                  }
+                });
+                pswp.on('close', () => {
+                  if (isFullscreen()) document.exitFullscreen?.();
+                });
+                pswp.element.addEventListener('mousemove', handleFsPointerMove);
+                pswp.element.addEventListener('mouseleave', handleFsMouseLeave);
+                pswp.element.addEventListener('pointerdown', handleFsPointerDown);
+                document.addEventListener('fullscreenchange', handleFullscreenChange);
+                pswp.on('destroy', () => {
+                  document.removeEventListener('fullscreenchange', handleFullscreenChange);
+                  fullscreenReveal?.cancel();
+                  closeZoomMenu();
+                  clearFsZones();
+                });
+                pswp.on('change', () => {
+                  closeZoomMenu();
+                  schedule();
+                });
+                pswp.on('zoomPanUpdate', schedule);
+                pswp.on('afterInit', schedule);
+                schedule();
+              }
+            });
+          });
+        };
         const initPswp = (gallery, children) => {
           if (_$$(`${gallery} ${children}`).length > 0) {
-            new PhotoSwipeLightbox({
+            const lightbox = new PhotoSwipeLightbox({
               gallery,
               children,
+              ...photoSwipeOptions,
               {{- if (partial "helpers/vendorLocalCheck.html" $js.photoswipe) -}}
               pswpModule: () => import('{{ $photoswipe }}'),
               {{- else -}}
               pswpModule: () => safeImport("{{ $photoswipe }}", "{{ $photoswipe_integrity }}")
               {{- end -}}
-            }).init();
+            });
+            enhancePhotoSwipe(lightbox);
+            lightbox.init();
           }
         }
         const pswp = () => {
@@ -250,25 +884,118 @@
             const image = link.querySelector('img');
             const lightbox = new PhotoSwipeLightbox({
               gallery: link,
+              ...photoSwipeOptions,
               {{- if (partial "helpers/vendorLocalCheck.html" $js.photoswipe) }}
               pswpModule: () => import('{{ $photoswipe }}')
               {{- else }}
               pswpModule: () => safeImport("{{ $photoswipe }}", "{{ $photoswipe_integrity }}")
               {{- end }}
             });
+            let usingFallback = false;
+            const fallbackSrc = () => link.dataset.pswpFallback || '';
             // Read the current preview on every open, including after a redraw.
             lightbox.addFilter('itemData', data => {
-              data.src = link.href;
-              data.width = data.w = image.naturalWidth;
-              data.height = data.h = image.naturalHeight;
+              data.src = usingFallback && fallbackSrc() ? fallbackSrc() : link.href;
+              const fullWidth = Number(image.dataset.fullWidth) || 0;
+              const fullHeight = Number(image.dataset.fullHeight) || 0;
+              data.width = data.w = fullWidth || image.naturalWidth;
+              data.height = data.h = fullHeight || image.naturalHeight;
+              if (isLoadedFullImage(link.href)) delete data.msrc;
               return data;
             });
-            // Let the original image link work if its dimensions aren't yet available.
-            link.addEventListener('click', event => {
-              if (!image.naturalWidth) event.stopImmediatePropagation();
+            // If the full image fails, reload the slide with the already-loaded
+            // smaller preview instead of showing PhotoSwipe's error message.
+            lightbox.on('loadError', event => {
+              if (usingFallback || !fallbackSrc()) return;
+              usingFallback = true;
+              event.content?.instance?.refreshSlideContent?.(event.slide.index);
             });
+            // Zerochan answers full-size requests with a 600px variant when
+            // the browser sends a cross-site Referer. Omit it for PhotoSwipe.
+            lightbox.on('contentLoadImage', event => {
+              if (event.content?.element) event.content.element.referrerPolicy = 'no-referrer';
+            });
+            lightbox.on('loadComplete', event => {
+              if (!event.isError && !usingFallback) markLoadedFullImage(link.href);
+            });
+            lightbox.on('afterInit', () => {
+              const element = lightbox.pswp?.currSlide?.content?.element;
+              if (!element || element.tagName !== 'IMG' || usingFallback) return;
+              if (element.complete) {
+                if (element.naturalWidth) markLoadedFullImage(link.href);
+              } else {
+                element.addEventListener('load', () => {
+                  if (!usingFallback && element.naturalWidth) markLoadedFullImage(link.href);
+                }, { once: true });
+              }
+            });
+            // Let the original image link work if its dimensions aren't yet available.
+            // Reset the fallback state before each open.
+            link.addEventListener('click', event => {
+              usingFallback = false;
+              if (!image.naturalWidth && !Number(image.dataset.fullWidth)) event.stopImmediatePropagation();
+            });
+            const isRandomImage = link.classList.contains('random-image-frame');
+            enhancePhotoSwipe(lightbox, { zerochan: isRandomImage });
             lightbox.init();
           });
+          const header = document.querySelector('#header');
+          const headerImage = header?.querySelector(':scope > img');
+          if (header && headerImage && headerImage.getAttribute('src')) {
+            const headerLightbox = new PhotoSwipeLightbox({
+              gallery: '#header',
+              children: '#header > img',
+              ...photoSwipeOptions,
+              {{- if (partial "helpers/vendorLocalCheck.html" $js.photoswipe) }}
+              pswpModule: () => import('{{ $photoswipe }}')
+              {{- else }}
+              pswpModule: () => safeImport("{{ $photoswipe }}", "{{ $photoswipe_integrity }}")
+              {{- end }}
+            });
+            let usingHeaderFallback = false;
+            const headerFallback = headerImage.dataset.pswpFallback || '';
+            headerLightbox.addFilter('itemData', data => {
+              const full = headerImage.dataset.fullSrc || headerImage.currentSrc || headerImage.src;
+              if (!full) return data;
+              const preview = headerFallback || headerImage.getAttribute('src') || '';
+              const useFallback = usingHeaderFallback && Boolean(headerFallback);
+              data.src = useFallback ? headerFallback : full;
+              if (!useFallback && preview && preview !== full && !isLoadedFullImage(full)) data.msrc = preview;
+              else delete data.msrc;
+              const width = Number(headerImage.dataset.pswpWidth || headerImage.dataset.fullWidth) || headerImage.naturalWidth;
+              const height = Number(headerImage.dataset.pswpHeight || headerImage.dataset.fullHeight) || headerImage.naturalHeight;
+              data.width = data.w = width;
+              data.height = data.h = height;
+              return data;
+            });
+            headerLightbox.on('loadError', event => {
+              if (usingHeaderFallback || !headerFallback) return;
+              usingHeaderFallback = true;
+              event.content?.instance?.refreshSlideContent?.(event.slide.index);
+            });
+            headerLightbox.on('contentLoadImage', event => {
+              if (event.content?.element) event.content.element.referrerPolicy = 'no-referrer';
+            });
+            headerLightbox.on('loadComplete', event => {
+              if (!event.isError && !usingHeaderFallback) {
+                markLoadedFullImage(headerImage.dataset.fullSrc || headerImage.currentSrc || headerImage.src);
+              }
+            });
+            enhancePhotoSwipe(headerLightbox, { zerochan: Boolean(headerImage.dataset.id) });
+            headerLightbox.init();
+            header.addEventListener('click', event => {
+              if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              if (headerLightbox.pswp?.isOpen) return;
+              if (!(event.target instanceof Element)) return;
+              if (event.target.closest('a,button,input,select,textarea,summary,[role="button"]')) return;
+              if (window.getSelection?.()?.toString()) return;
+              if (getComputedStyle(headerImage).visibility === 'hidden') return;
+              const full = headerImage.dataset.fullSrc || headerImage.currentSrc || headerImage.src;
+              if (!full) return;
+              usingHeaderFallback = false;
+              headerLightbox.loadAndOpen(0, { gallery: header }, null);
+            });
+          }
         }
         pswp()
       </script>

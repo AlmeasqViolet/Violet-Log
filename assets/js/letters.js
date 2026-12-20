@@ -1,5 +1,98 @@
 (() => {
   const body = document.body;
+  const FULL_CACHE_KEY = 'violet:loaded-full-images';
+  const loadedFullImages = (() => {
+    try {
+      const parsed = JSON.parse(sessionStorage.getItem(FULL_CACHE_KEY) || '[]');
+      return new Set(Array.isArray(parsed) ? parsed : []);
+    } catch {
+      return new Set();
+    }
+  })();
+  const isLoadedFull = url => {
+    if (!url) return false;
+    if (loadedFullImages.has(url)) return true;
+    try {
+      const parsed = JSON.parse(sessionStorage.getItem(FULL_CACHE_KEY) || '[]');
+      if (Array.isArray(parsed) && parsed.includes(url)) {
+        parsed.forEach(item => loadedFullImages.add(item));
+        return true;
+      }
+    } catch {}
+    return false;
+  };
+  const markLoadedFull = url => {
+    if (!url || loadedFullImages.has(url)) return;
+    loadedFullImages.add(url);
+    try {
+      sessionStorage.setItem(FULL_CACHE_KEY, JSON.stringify(Array.from(loadedFullImages).slice(-80)));
+    } catch {}
+  };
+  // Article headers paint with the 600px cover first. Fetch the original in
+  // parallel, but only swap once the 600px cover has loaded and painted.
+  const upgradeHeaderCover = img => {
+    if (img.dataset.upgrading === "1" || img.dataset.upgraded === "1") return;
+    const full = img.dataset.fullSrc;
+    if (!full || img.src === full) return;
+    if (isLoadedFull(full)) {
+      img.src = full;
+      img.dataset.upgraded = "1";
+      img.removeAttribute("data-full-src");
+      return;
+    }
+    img.dataset.upgrading = "1";
+
+    let previewReady = img.complete;
+    let fullReady = false;
+    let swapScheduled = false;
+
+    const maybeSwap = () => {
+      if (!fullReady || swapScheduled) return;
+      swapScheduled = true;
+      const swap = () => {
+        img.src = full;
+        img.dataset.upgraded = "1";
+        delete img.dataset.upgrading;
+        img.removeAttribute("data-full-src");
+      };
+      if (!previewReady) {
+        // The original is already available. Do not wait for (or paint) the
+        // 600px cover first just because it is the initial src.
+        requestAnimationFrame(swap);
+      } else {
+        requestAnimationFrame(() => requestAnimationFrame(swap));
+      }
+    };
+
+    if (!previewReady) {
+      img.addEventListener("load", () => {
+        previewReady = true;
+        maybeSwap();
+      }, { once: true });
+      img.addEventListener("error", () => {
+        previewReady = true;
+        maybeSwap();
+      }, { once: true });
+    }
+
+    const loader = new Image();
+    loader.decoding = "async";
+    loader.fetchPriority = "high";
+    loader.referrerPolicy = "no-referrer";
+    loader.onload = () => {
+      markLoadedFull(full);
+      fullReady = true;
+      maybeSwap();
+    };
+    loader.onerror = () => {
+      delete img.dataset.upgrading;
+    };
+    loader.src = full;
+  };
+
+  for (const img of document.querySelectorAll('#header img[data-full-src]')) {
+    upgradeHeaderCover(img);
+  }
   const sidebar = document.querySelector('#sidebar .sidebar-wrapper-container.sticky');
   if (sidebar && 'ResizeObserver' in window) {
     // A tall sidebar scrolls until its bottom reaches the viewport inset.
@@ -8,6 +101,29 @@
       sidebar.style.setProperty('--sidebar-height', `${height}px`);
     }).observe(sidebar);
   }
+  const randomImageKey = 'violet:random-image-id';
+  const randomImageSync = new Set();
+  const readRandomImage = () => {
+    try { return localStorage.getItem(randomImageKey) || ''; }
+    catch { return ''; }
+  };
+  let randomImageId = readRandomImage();
+  let randomImageVersion = 0;
+  const syncRandomImage = (id, persist = false, origin = null, loadedSrc = '') => {
+    if (!id) return;
+    if (id !== randomImageId) randomImageVersion++;
+    randomImageId = id;
+    if (persist) {
+      try { localStorage.setItem(randomImageKey, id); } catch {}
+    }
+    for (const apply of randomImageSync) apply(id, apply === origin ? loadedSrc : '');
+  };
+  addEventListener('storage', event => {
+    if (event.storageArea === localStorage && event.key === randomImageKey) syncRandomImage(readRandomImage());
+  });
+  addEventListener('pageshow', event => {
+    if (event.persisted) syncRandomImage(readRandomImage());
+  });
   for (const widget of document.querySelectorAll('.random-image-widget')) {
     const preview = widget.querySelector('.random-image-preview');
     const button = widget.querySelector('.random-image-draw');
@@ -15,23 +131,78 @@
     const frame = preview?.closest('.random-image-frame');
     if (!frame) continue;
     const fitImage = image => {
-      if (image.naturalWidth && image.naturalHeight) {
+      const fullWidth = Number(image.dataset?.fullWidth) || 0;
+      const fullHeight = Number(image.dataset?.fullHeight) || 0;
+      if (fullWidth && fullHeight) {
+        frame.style.setProperty('--image-ratio', String(fullWidth / fullHeight));
+      } else if (image.naturalWidth && image.naturalHeight) {
         frame.style.setProperty('--image-ratio', String(image.naturalWidth / image.naturalHeight));
       }
     };
     preview.addEventListener('load', () => fitImage(preview));
     fitImage(preview);
-    if (!button || !status) continue;
-    let images;
-    try { images = JSON.parse(widget.dataset.images); } catch { continue; }
-    if (!Array.isArray(images) || images.length < 2) continue;
+    const fallbackToFull = () => {
+      const full = preview.dataset.full;
+      if (full && preview.src !== full) {
+        preview.src = full;
+        preview.closest('.sidebar-image-link')?.setAttribute('href', full);
+      }
+    };
+    preview.addEventListener('error', fallbackToFull);
+    if (preview.complete && preview.naturalWidth === 0) fallbackToFull();
+    let entries;
+    let prefixes;
+    try {
+      entries = widget.dataset.items
+        .split(';')
+        .filter(Boolean)
+        .map(item => {
+          const [id, p, ext, w, h] = item.split(':');
+          return { id, p: Number(p), ext, w: Number(w), h: Number(h) };
+        });
+      prefixes = JSON.parse(widget.dataset.prefixes);
+    } catch { continue; }
+    if (!entries.length || !Array.isArray(prefixes)) continue;
+    const largeUrl = entry => `https://s1.zerochan.net/${prefixes[entry.p]}.600.${entry.id}.jpg`;
+    const fullUrl = entry => `https://static.zerochan.net/${prefixes[entry.p]}.full.${entry.id}.${entry.ext}`;
+    const entriesById = new Map(entries.map(entry => [entry.id, entry]));
+    const applySelection = (id, loadedSrc) => {
+      const entry = entriesById.get(id);
+      if (!entry || preview.dataset.id === id) return;
+      const full = fullUrl(entry);
+      const large = largeUrl(entry);
+      preview.dataset.id = id;
+      preview.dataset.full = full;
+      preview.dataset.fullWidth = String(entry.w || '');
+      preview.dataset.fullHeight = String(entry.h || '');
+      frame.href = full;
+      frame.dataset.pswpFallback = large;
+      if (entry.w && entry.h) {
+        preview.width = entry.w;
+        preview.height = entry.h;
+        fitImage(preview);
+      } else {
+        preview.removeAttribute('width');
+        preview.removeAttribute('height');
+        frame.style.removeProperty('--image-ratio');
+      }
+      preview.src = loadedSrc || large;
+    };
+    randomImageSync.add(applySelection);
+    if (entriesById.has(randomImageId)) applySelection(randomImageId);
+    else syncRandomImage(preview.dataset.id, true);
+    if (!button || !status || entries.length < 2) continue;
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     button.hidden = false;
     button.addEventListener('click', () => {
-      const choices = images.filter(url => new URL(url, document.baseURI).href !== preview.src);
+      const choices = entries.filter(entry => entry.id !== preview.dataset.id);
       if (!choices.length) return;
       const next = choices[Math.floor(Math.random() * choices.length)];
+      const version = randomImageVersion;
       const candidate = new Image();
+      candidate.referrerPolicy = 'no-referrer';
+      const candidateSources = [largeUrl(next), fullUrl(next)];
+      let candidateSource = 0;
       button.disabled = true;
       const maxTravel = Math.max(12, button.clientWidth - 4);
       const travel = maxTravel * (0.22 + Math.random() * 0.78);
@@ -47,10 +218,19 @@
       button.style.setProperty('--draw-return', returns[Math.floor(Math.random() * returns.length)]);
       button.classList.add('is-drawing');
       status.textContent = '';
+      const finishDraw = message => {
+        candidate.remove();
+        button.disabled = false;
+        button.classList.remove('is-drawing');
+        status.textContent = message;
+      };
       candidate.onload = async () => {
         try { await candidate.decode?.(); } catch {}
+        if (version !== randomImageVersion) return finishDraw('');
         candidate.className = 'random-image-preview random-image-overlay';
         candidate.alt = '';
+        candidate.dataset.fullWidth = String(next.w || '');
+        candidate.dataset.fullHeight = String(next.h || '');
         fitImage(candidate);
         preview.after(candidate);
         if (!reducedMotion.matches && candidate.animate) {
@@ -61,19 +241,21 @@
           await reveal.finished.catch(() => {});
           reveal.cancel();
         }
-        preview.src = next;
-        preview.closest('.sidebar-image-link')?.setAttribute('href', next);
-        candidate.remove();
-        button.disabled = false;
-        button.classList.remove('is-drawing');
-        status.textContent = 'New image displayed.';
+        if (version !== randomImageVersion) return finishDraw('');
+        syncRandomImage(next.id, true, applySelection, candidate.src);
+        finishDraw('New image displayed.');
       };
       candidate.onerror = () => {
+        candidateSource += 1;
+        if (candidateSource < candidateSources.length) {
+          candidate.src = candidateSources[candidateSource];
+          return;
+        }
         button.disabled = false;
         button.classList.remove('is-drawing');
         status.textContent = 'Could not load the image. Try again.';
       };
-      candidate.src = next;
+      candidate.src = candidateSources[candidateSource];
     });
   }
   const article = document.querySelector('.letters-post ~ #content .article-entry');

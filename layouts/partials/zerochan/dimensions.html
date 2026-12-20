@@ -1,0 +1,10 @@
+{{- /* Full-image dimensions, keyed by Zerochan id: {"id": [width, height]}. */ -}}
+{{- $dimensions := dict -}}
+{{- with hugo.Data.zerochan -}}
+  {{- if reflect.IsMap . -}}
+    {{- with .dimensions -}}
+      {{- $dimensions = . -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- return $dimensions -}}

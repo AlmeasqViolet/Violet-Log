@@ -136,15 +136,42 @@
 </div>
 <header id="header" class="{{ if .IsHome }}letters-home{{ else if eq .Type "archives" }}letters-archives{{ else if and .IsPage (eq .Section "post") }}letters-post{{ else if eq .RelPermalink ("about/" | relLangURL) }}letters-about{{ end }}" aria-label="Site header">
   {{- $headerImage := .Params.banner | default .Params.cover -}}
+  {{- $randomHeaderCover := false -}}
   {{- if and .IsPage (eq .Section "post") (not $headerImage) (ne .Params.banner false) (ne .Params.cover false) -}}
     {{- $headerImage = partial "helpers/randomCover.html" . -}}
+    {{- $randomHeaderCover = true -}}
+  {{- end -}}
+  {{- $headerCoverItem := false -}}
+  {{- $headerCoverDims := false -}}
+  {{- if $randomHeaderCover -}}
+    {{- $headerCoverItem = partial "helpers/randomCover.html" (dict "page" . "size" "item") -}}
+    {{- if $headerCoverItem -}}
+      {{- $headerCoverDims = index (partial "zerochan/dimensions.html" .) (printf "%v" $headerCoverItem.id) -}}
+    {{- end -}}
   {{- end -}}
   {{- if and $headerImage (strings.HasPrefix $headerImage "rgb") -}}
     <picture></picture>
     <img style="background: {{ $headerImage | safeCSS }};"></img>
   {{- else if $headerImage -}}
     <picture></picture>
-    <img {{ if .Site.Params.material_theme.enable }}crossorigin="anonymous"{{ end }} fetchpriority="high" src="{{ $headerImage | relURL }}" alt="{{ .Title }}">
+    <img {{ if .Site.Params.material_theme.enable }}crossorigin="anonymous"{{ end }} fetchpriority="high" src="{{ $headerImage | relURL }}" alt="{{ .Title }}"{{ if $randomHeaderCover }} data-full-src="{{ partial "helpers/randomCover.html" (dict "page" . "size" "full") | relURL }}" data-pswp-fallback="{{ $headerImage | relURL }}" data-id="{{ $headerCoverItem.id }}"{{ if $headerCoverDims }} data-pswp-width="{{ index $headerCoverDims 0 }}" data-pswp-height="{{ index $headerCoverDims 1 }}" data-full-width="{{ index $headerCoverDims 0 }}" data-full-height="{{ index $headerCoverDims 1 }}"{{ end }} referrerpolicy="no-referrer"{{ end }}>
+    {{- if $randomHeaderCover -}}
+    <script>
+      (() => {
+        try {
+          const img = document.currentScript && document.currentScript.previousElementSibling;
+          const full = img && img.dataset ? img.dataset.fullSrc : '';
+          if (!full) return;
+          const loaded = JSON.parse(sessionStorage.getItem('violet:loaded-full-images') || '[]');
+          if (Array.isArray(loaded) && loaded.includes(full)) {
+            img.src = full;
+            img.removeAttribute('data-full-src');
+            img.dataset.upgraded = '1';
+          }
+        } catch {}
+      })();
+    </script>
+    {{- end -}}
   {{- else if or (eq .Params.banner false) (eq .Params.cover false) -}}
     <picture></picture>
     <img style="visibility:hidden"></img>

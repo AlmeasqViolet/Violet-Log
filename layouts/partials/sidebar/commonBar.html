@@ -3,7 +3,7 @@
 <div class="sidebar-author">
   {{- $avatarURL := printf "avatar/%s" $params.avatar | relURL -}}
   <a class="sidebar-image-link sidebar-avatar-link" href="{{ $avatarURL }}" aria-label="Enlarge author avatar">
-    <img src="{{ $avatarURL }}" alt="" class="author-avatar">
+    <img src="{{ $avatarURL }}" alt="{{ $params.author }} avatar" class="author-avatar">
   </a>
   <div class="sidebar-author-name">{{ $params.author }}</div>
   {{ with $params.email }}<div class="sidebar-description">使用邮件和我交流</div>

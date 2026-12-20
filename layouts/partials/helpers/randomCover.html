@@ -1,6 +1,23 @@
-{{- /* Use the content path, independent of deployment URL and pagination. */ -}}
+{{- /* Pick a stable Zerochan image per page. Defaults to the 600px variant; pass a dict with size "full" for the original. */ -}}
+{{- $page := . -}}
+{{- $size := "large" -}}
+{{- if reflect.IsMap . -}}
+  {{- $page = .page -}}
+  {{- $size = .size | default "large" -}}
+{{- end -}}
+{{- $images := partial "zerochan/images.html" $page -}}
 {{- $cover := "" -}}
-{{- with hugo.Data.covers -}}
-  {{- $cover = index . (mod (hash.FNV32a $.Path) (len .)) -}}
+{{- with $images -}}
+  {{- $item := index . (mod (hash.FNV32a $page.Path) (len .)) -}}
+  {{- if eq $size "item" -}}
+    {{- return $item -}}
+  {{- end -}}
+  {{- if eq $size "full" -}}
+    {{- $cover = $item.image_url -}}
+  {{- else -}}
+    {{- $cover = replace $item.image_url "https://static.zerochan.net/" "https://s1.zerochan.net/" -}}
+    {{- $cover = replace $cover ".full." ".600." -}}
+    {{- $cover = replaceRE `\.[^.]+$` ".jpg" $cover -}}
+  {{- end -}}
 {{- end -}}
 {{- return $cover -}}

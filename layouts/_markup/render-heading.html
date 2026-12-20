@@ -1,0 +1,10 @@
+{{- $href := printf "#%s" .Anchor -}}
+{{- $label := printf "Link to section: %s" .PlainText -}}
+<h{{ .Level }} id="{{ .Anchor }}" class="letters-heading">
+  {{- if findRE `(?i)<a\b` .Text }}
+    <a class="letters-heading-hit" href="{{ $href | safeURL }}" aria-label="{{ $label }}"></a>
+    <span class="letters-heading-text">{{ .Text }}</span>
+  {{- else }}
+    <a class="letters-heading-link" href="{{ $href | safeURL }}">{{ .Text }}</a>
+  {{- end }}
+</h{{ .Level }}>

@@ -1,25 +1,63 @@
-{{- with hugo.Data.covers -}}
-  {{- $images := slice -}}
+{{- $images := partial "zerochan/images.html" . -}}
+{{- $dimensions := partial "zerochan/dimensions.html" . -}}
+{{- with $images -}}
+  {{- $prefixes := slice -}}
+  {{- $entries := slice -}}
   {{- range . -}}
-    {{- $images = $images | append (. | relURL) -}}
-  {{- end -}}
-  {{- $images = uniq $images -}}
-  <div class="widget-wrapper">
-    <div class="widget-wrap random-image-widget" data-images="{{ $images | jsonify }}">
-      <h3 class="widget-title">Random Image</h3>
-      <div class="widget">
-        {{- $initial := index (shuffle $images) 0 -}}
-        <a class="random-image-frame sidebar-image-link" href="{{ $initial }}" aria-label="Enlarge random image">
-          <img class="random-image-preview" src="{{ $initial }}" alt="" loading="lazy" decoding="async">
-        </a>
-        {{- if gt (len $images) 1 -}}
-          <button type="button" class="random-image-draw" hidden>
-            <span class="random-image-draw-label">Draw</span>
-            <span class="random-image-draw-label random-image-draw-label-light" aria-hidden="true">Draw</span>
-          </button>
-          <p class="random-image-status" role="status"></p>
+    {{- $id := printf "%v" .id -}}
+    {{- $size := index $dimensions $id -}}
+    {{- $width := 0 -}}
+    {{- $height := 0 -}}
+    {{- with $size -}}
+      {{- $width = int (index . 0) -}}
+      {{- $height = int (index . 1) -}}
+    {{- end -}}
+    {{- $url := .image_url | default "" -}}
+    {{- $path := strings.TrimPrefix "https://static.zerochan.net/" $url -}}
+    {{- $parts := split $path ".full." -}}
+    {{- if eq (len $parts) 2 -}}
+      {{- $prefix := index $parts 0 -}}
+      {{- $tail := index $parts 1 -}}
+      {{- $ext := strings.TrimPrefix "." (path.Ext $tail) -}}
+      {{- $prefixIndex := -1 -}}
+      {{- range $i, $item := $prefixes -}}
+        {{- if eq $item $prefix -}}
+          {{- $prefixIndex = $i -}}
         {{- end -}}
+      {{- end -}}
+      {{- if lt $prefixIndex 0 -}}
+        {{- $prefixes = $prefixes | append $prefix -}}
+        {{- $prefixIndex = sub (len $prefixes) 1 -}}
+      {{- end -}}
+      {{- $entries = $entries | append (printf "%s:%d:%s:%d:%d" $id $prefixIndex $ext $width $height) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- with $entries -}}
+    {{- $initial := index (shuffle .) 0 -}}
+    {{- $initialParts := split $initial ":" -}}
+    {{- $initialID := index $initialParts 0 -}}
+    {{- $initialPrefix := index $prefixes (int (index $initialParts 1)) -}}
+    {{- $initialExt := index $initialParts 2 -}}
+    {{- $initialWidth := int (index $initialParts 3) -}}
+    {{- $initialHeight := int (index $initialParts 4) -}}
+    {{- $initialLarge := printf "https://s1.zerochan.net/%s.600.%s.jpg" $initialPrefix $initialID -}}
+    {{- $initialFull := printf "https://static.zerochan.net/%s.full.%s.%s" $initialPrefix $initialID $initialExt -}}
+    <div class="widget-wrapper">
+      <div class="widget-wrap random-image-widget" data-items="{{ delimit . ";" }}" data-prefixes="{{ $prefixes | jsonify }}">
+        <h3 class="widget-title">Random Image</h3>
+        <div class="widget">
+          <a class="random-image-frame sidebar-image-link" href="{{ $initialFull }}" data-pswp-fallback="{{ $initialLarge }}" aria-label="Enlarge random image"{{ if and $initialWidth $initialHeight }} style="--image-ratio:{{ $initialWidth }} / {{ $initialHeight }}"{{ end }}>
+            <img class="random-image-preview" src="{{ $initialLarge }}" data-id="{{ $initialID }}" data-full="{{ $initialFull }}"{{ if and $initialWidth $initialHeight }} data-full-width="{{ $initialWidth }}" data-full-height="{{ $initialHeight }}" width="{{ $initialWidth }}" height="{{ $initialHeight }}"{{ end }} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+          </a>
+          {{- if gt (len .) 1 -}}
+            <button type="button" class="random-image-draw" hidden>
+              <span class="random-image-draw-label">Draw</span>
+              <span class="random-image-draw-label random-image-draw-label-light" aria-hidden="true">Draw</span>
+            </button>
+            <p class="random-image-status" role="status"></p>
+          {{- end -}}
+        </div>
       </div>
     </div>
-  </div>
+  {{- end -}}
 {{- end -}}

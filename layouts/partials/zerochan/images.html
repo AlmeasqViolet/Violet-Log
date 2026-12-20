@@ -1,0 +1,11 @@
+{{- $images := slice -}}
+{{- with hugo.Data.zerochan -}}
+  {{- if reflect.IsMap . -}}
+    {{- with .zerochan -}}
+      {{- $images = . -}}
+    {{- end -}}
+  {{- else -}}
+    {{- $images = . -}}
+  {{- end -}}
+{{- end -}}
+{{- return $images -}}
