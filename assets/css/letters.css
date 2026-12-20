@@ -776,7 +776,7 @@ body .pswp {
 .pswp-zoom-menu[hidden] {display:none}
 .pswp-zoom-option {
   display:block;width:100%;padding:5px 6px;border:0;border-radius:6px;
-  background:transparent;color:var(--ink);font:inherit;font-size:11px;font-weight:600;
+  background:transparent;color:var(--ink);font:inherit;font-size:12px;font-weight:600;
   text-align:left;cursor:pointer;
   transition:background-color .14s ease,color .14s ease;
 }
@@ -825,7 +825,7 @@ body .pswp .pswp__top-bar {transition:opacity .38s ease,transform .55s cubic-bez
   .pswp-zoom-slider {flex:1 1 0;width:0;min-width:24px;margin-inline:2px}
   .pswp-zoom-select {width:68px;min-width:68px;height:30px;padding:0 6px 0 7px;font-size:11px}
   .pswp-zoom-menu {width:100%;padding:3px}
-  .pswp-zoom-option {padding:5px 5px;font-size:10.5px}
+  .pswp-zoom-option {padding:5px 5px;font-size:12px}
 }
 @media(prefers-reduced-motion:reduce) {
   .pswp .pswp__custom-ui, .pswp__img.pswp-custom-reveal {animation:none}
