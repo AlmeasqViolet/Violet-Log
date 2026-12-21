@@ -320,10 +320,13 @@
         const enhancePhotoSwipe = (lightbox, options = {}) => {
           const zerochan = Boolean(options.zerochan);
           const mobileUi = matchMedia('(max-width: 959px)');
-          const toggleMobileUi = () => {
+          const handleMobileTap = event => {
             if (!mobileUi.matches || !lightbox.pswp?.element) return;
+            event.preventDefault();
             lightbox.pswp.element.classList.toggle('pswp--mobile-ui-hidden');
           };
+          lightbox.on('tapAction', handleMobileTap);
+          lightbox.on('bgClickAction', handleMobileTap);
           const toggleCenteredZoom = (event, allowClose = false) => {
             const pswp = lightbox.pswp;
             const slide = pswp?.currSlide;
@@ -337,8 +340,7 @@
           };
           lightbox.on('imageClickAction', event => {
             if (mobileUi.matches) {
-              event.preventDefault();
-              toggleMobileUi();
+              handleMobileTap(event);
               return;
             }
             toggleCenteredZoom(event, true);
@@ -645,6 +647,12 @@
                   slide.zoomTo(target, zoomCenter(), photoSwipeZoomDuration());
                   updateZoomInput();
                 };
+                zoomInput.addEventListener('pointerdown', event => event.stopPropagation());
+                zoomInput.addEventListener('click', event => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  if (zoomMenuOpen) closeZoomMenu(); else openZoomMenu();
+                });
                 zoomInput.addEventListener('focus', () => zoomInput.select());
                 zoomInput.addEventListener('keydown', event => {
                   event.stopPropagation();

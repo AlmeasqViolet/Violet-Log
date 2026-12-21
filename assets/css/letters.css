@@ -1022,7 +1022,7 @@ body .pswp .pswp__top-bar {transition:opacity .38s ease,transform .55s cubic-bez
   }
   body .pswp.pswp--open .pswp__scroll-wrap {opacity:1;transform:none}
   body .pswp .pswp__container {height:100dvh}
-  body .pswp .pswp__img {max-width:100vw;max-height:100dvh;object-fit:contain}
+  body .pswp .pswp__img {object-fit:contain}
   body .pswp .pswp__top-bar {
     padding-top:env(safe-area-inset-top);
     height:calc(60px + env(safe-area-inset-top));
@@ -1051,9 +1051,14 @@ body .pswp .pswp__top-bar {transition:opacity .38s ease,transform .55s cubic-bez
     transition:opacity .24s ease,transform .34s cubic-bezier(.22,.8,.28,1);
   }
   body .pswp:is(.pswp--ui-hidden,.pswp--mobile-ui-hidden) .pswp__custom-ui {
-    opacity:0;
-    transform:translate(-50%,calc(100% + 18px));
-    pointer-events:none;
+    opacity:0!important;
+    transform:translate(-50%,calc(100% + 18px))!important;
+    pointer-events:none!important;
+  }
+  body .pswp:not(.pswp--mobile-ui-hidden) .pswp__custom-ui {
+    opacity:1;
+    transform:translate(-50%,0);
+    pointer-events:auto;
   }
   body .pswp .pswp__custom-dock {padding-bottom:max(7px,env(safe-area-inset-bottom))}
   body .pswp .pswp-fullscreen-tool {display:none!important}
@@ -1064,7 +1069,7 @@ body .pswp .pswp__top-bar {transition:opacity .38s ease,transform .55s cubic-bez
   body .pswp .pswp__custom-title {font-size:14px;line-height:1.15;font-weight:650}
   body .pswp .pswp__custom-meta {font-size:14px;line-height:1.15}
   body .pswp .pswp__custom-dims {min-inline-size:7ch}
-  body .pswp .pswp__custom-tools {gap:3px;padding-top:4px}
+  body .pswp .pswp__custom-tools {gap:3px;padding-top:4px;overflow:visible}
   body .pswp .pswp-custom-tool {
     width:44px;
     height:44px;
@@ -1073,15 +1078,7 @@ body .pswp .pswp__top-bar {transition:opacity .38s ease,transform .55s cubic-bez
     padding:0;
   }
   body .pswp .pswp-tool-icon {width:21px;height:21px}
-  /* Use the same press treatment as desktop: inset edge plus bottom accent. */
-  body .pswp .pswp-zoom-cluster > .pswp-custom-tool:active:not(:disabled) {
-    box-shadow:inset 0 0 0 1px var(--iris);
-    transition-duration:.06s;
-  }
-  body .pswp .pswp-zoom-cluster > .pswp-custom-tool:active::after {
-    opacity:1;
-    transform:scaleX(1);
-  }
+  /* Zoom controls inherit the desktop press treatment above. */
   body .pswp .pswp-zoom-cluster {gap:3px;padding-inline-end:4px;margin-inline-end:1px}
   body .pswp .pswp-zoom-cluster > .pswp-custom-tool {flex:0 0 44px}
   body .pswp .pswp-zoom-slider {
@@ -1100,7 +1097,8 @@ body .pswp .pswp__top-bar {transition:opacity .38s ease,transform .55s cubic-bez
   body .pswp .pswp-zoom-option {padding:10px 8px;font-size:13px}
 }
 @media(max-width:430px) {
-  body .pswp .pswp__custom-tools {gap:4px;overflow-x:auto;flex-wrap:nowrap;justify-content:flex-start}
+  /* Menus extend above the controls; a scroll container would clip them. */
+  body .pswp .pswp__custom-tools {gap:4px;overflow:visible;flex-wrap:wrap;justify-content:flex-start}
   body .pswp .pswp-custom-tool {width:40px;min-width:40px;height:40px;min-height:40px}
   body .pswp .pswp__custom-tools .pswp-zoom-cluster > .pswp-custom-tool {flex-basis:40px}
   body .pswp .pswp-zoom-select {width:78px;min-width:78px;height:40px}
