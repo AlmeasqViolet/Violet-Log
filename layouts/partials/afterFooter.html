@@ -237,13 +237,8 @@
           const isFullscreen = fsElement === document.documentElement || fsElement === document.body || Boolean(fsElement?.classList?.contains('pswp'));
           const mobileViewport = phoneViewer();
           const narrow = viewportSize.x <= 640;
-          if (mobileViewport && !isFullscreen) {
+          if (isFullscreen || mobileViewport) {
             return { top: 0, bottom: 0, left: 0, right: 0 };
-          }
-          if (isFullscreen) {
-            return narrow
-              ? { top: 64, bottom: 150, left: 12, right: 12 }
-              : { top: 68, bottom: 100, left: 12, right: 12 };
           }
           const side = Math.round(viewportSize.x * (narrow ? .06 : .17));
           return {
