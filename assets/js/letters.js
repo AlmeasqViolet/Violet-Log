@@ -264,6 +264,43 @@
   const reading = 'letters-reading';
   const focusButton = document.querySelector('#sub-nav .letters-focus');
   const nav = document.querySelector('#header-nav');
+  if (nav) {
+    const pressTargets = '.main-nav-link-wrap,.nav-icon,.letters-focus,.select-selected,.triangle-badge';
+    let pressedNavControl = null;
+    const releaseNavPress = () => {
+      if (!pressedNavControl) return;
+      pressedNavControl.classList.remove('is-pressed');
+      pressedNavControl = null;
+    };
+    nav.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      const control = event.target instanceof Element ? event.target.closest(pressTargets) : null;
+      if (!control || !nav.contains(control) || control.disabled) return;
+      releaseNavPress();
+      pressedNavControl = control;
+      control.classList.add('is-pressed');
+    });
+    addEventListener('pointerup', releaseNavPress, {passive:true,capture:true});
+    addEventListener('pointercancel', releaseNavPress, {passive:true,capture:true});
+    addEventListener('pointermove', event => {
+      if (pressedNavControl && event.buttons === 0) releaseNavPress();
+    }, {passive:true});
+    addEventListener('scroll', releaseNavPress, {passive:true});
+    addEventListener('blur', releaseNavPress);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) releaseNavPress();
+    });
+  }
+  const warmMobileDrawerImages = () => {
+    for (const image of document.querySelectorAll('#mobile-nav .random-image-preview')) {
+      const needsLoad = image.loading === 'lazy' || (image.complete && image.naturalWidth === 0);
+      if (!needsLoad) continue;
+      image.loading = 'eager';
+      const source = image.getAttribute('src');
+      if (source) image.src = source;
+    }
+  };
+  document.querySelector('#main-nav-toggle')?.addEventListener('click', warmMobileDrawerImages);
   const cover = document.querySelector('#header');
   const inCover = () => document.documentElement.dataset.coverStage !== 'content' &&
     cover && cover.getBoundingClientRect().bottom > 0;

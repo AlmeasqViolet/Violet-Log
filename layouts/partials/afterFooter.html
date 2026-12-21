@@ -231,10 +231,11 @@
         const PhotoSwipeLightbox = (await safeImport("{{ $photoswipe_lightbox }}", "{{ $photoswipe_lightbox_integrity }}")).default;
         {{- end -}}
 
+        const phoneViewer = () => window.innerWidth <= 767;
         const photoSwipePadding = viewportSize => {
           const fsElement = document.fullscreenElement;
           const isFullscreen = fsElement === document.documentElement || fsElement === document.body || Boolean(fsElement?.classList?.contains('pswp'));
-          const mobileViewport = viewportSize.x <= 959;
+          const mobileViewport = phoneViewer();
           const narrow = viewportSize.x <= 640;
           if (mobileViewport && !isFullscreen) {
             return { top: 0, bottom: 0, left: 0, right: 0 };
@@ -319,14 +320,11 @@
         };
         const enhancePhotoSwipe = (lightbox, options = {}) => {
           const zerochan = Boolean(options.zerochan);
-          const mobileUi = matchMedia('(max-width: 959px)');
           const handleMobileTap = event => {
-            if (!mobileUi.matches || !lightbox.pswp?.element) return;
+            if (!phoneViewer() || !lightbox.pswp?.element) return;
             event.preventDefault();
             lightbox.pswp.element.classList.toggle('pswp--mobile-ui-hidden');
           };
-          lightbox.on('tapAction', handleMobileTap);
-          lightbox.on('bgClickAction', handleMobileTap);
           const toggleCenteredZoom = (event, allowClose = false) => {
             const pswp = lightbox.pswp;
             const slide = pswp?.currSlide;
@@ -338,8 +336,24 @@
               pswp.close();
             }
           };
+          lightbox.on('tapAction', event => {
+            if (phoneViewer()) {
+              handleMobileTap(event);
+              return;
+            }
+            const target = event.originalEvent?.target;
+            if (target instanceof Element && target.classList.contains('pswp__img')) {
+              toggleCenteredZoom(event, true);
+              return;
+            }
+            if (target instanceof Element && (target.classList.contains('pswp__item') || target.classList.contains('pswp__zoom-wrap'))) {
+              event.preventDefault();
+              lightbox.pswp?.close();
+            }
+          });
+          lightbox.on('bgClickAction', handleMobileTap);
           lightbox.on('imageClickAction', event => {
-            if (mobileUi.matches) {
+            if (phoneViewer()) {
               handleMobileTap(event);
               return;
             }
@@ -670,11 +684,9 @@
                 });
                 zoomInput.addEventListener('change', applyZoomInput);
                 zoomSlider.addEventListener('keydown', event => event.stopPropagation());
-                const mobileZoom = matchMedia('(max-width: 959px)');
                 const zoomCenter = () => {
                   const rect = pswp.element?.getBoundingClientRect?.();
-                  const simulatedMobile = mobileZoom.matches || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-                  if (!simulatedMobile || !rect) return null;
+                  if (!phoneViewer() || !rect) return null;
                   return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
                 };
                 const zoomBy = factor => {

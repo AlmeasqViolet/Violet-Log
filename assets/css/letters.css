@@ -94,9 +94,46 @@ body #header-nav {
   #header-nav #main-nav {min-width:0;flex-shrink:1}
   #header-nav .nav-wordmark {min-width:0;flex-shrink:1;overflow:hidden;text-overflow:ellipsis}
 }
-/* Share one feedback treatment across SVGs, font icons, links and search. */
+
+/* iPad/tablet header: brand and primary links stay on the left, tools stay isolated on the right. */
+@media(min-width:768px) and (max-width:959px) {
+  body #header-nav {padding-inline:16px;gap:18px}
+  #header-nav #main-nav {
+    display:flex;
+    align-items:center;
+    min-width:0;
+    flex:1 1 auto;
+    gap:3px;
+  }
+  #header-nav #main-nav-toggle {display:none}
+  #header-nav .nav-wordmark {
+    order:0;
+    display:block;
+    flex:0 0 auto;
+    margin:0 12px 0 0;
+    padding:0 14px 0 0;
+    border-inline-end:1px solid var(--nav-divider);
+    font-size:19px;
+  }
+  #header-nav .main-nav-link-wrap {
+    display:inline-flex;
+    flex:0 0 auto;
+    gap:5px;
+    padding-inline:8px;
+    font-size:13px;
+  }
+  #header-nav #sub-nav {
+    display:flex;
+    align-items:center;
+    flex:0 0 auto;
+    gap:5px;
+    margin:0;
+  }
+}
+/* Shared top-bar press: original compact feedback, trigger stabilized by .is-pressed. */
 #header-nav :is(.main-nav-link-wrap,.nav-icon,.letters-focus,.select-selected,.triangle-badge) {
-  transition:background-color .18s ease,box-shadow .18s ease,translate .16s ease-out,scale .16s ease-out;
+  transition:background-color .18s ease,box-shadow .18s ease,
+             translate .16s ease-out,scale .16s ease-out;
 }
 #header-nav .nav-icon:is(:hover,:active) {transform:none}
 @media (any-hover:hover) {
@@ -108,9 +145,12 @@ body #header-nav {
 #header-nav :is(.main-nav-link-wrap,.nav-icon,.letters-focus,.select-selected,.triangle-badge):focus-visible {
   outline:2px solid var(--nav-accent);outline-offset:2px;
 }
-#header-nav :is(.main-nav-link-wrap,.nav-icon,.letters-focus,.select-selected,.triangle-badge):active {
-  background-color:var(--nav-press-fill);box-shadow:inset 0 1px 4px var(--nav-glow);
-  translate:0 1px;scale:.96;transition-duration:.08s;
+#header-nav :is(.main-nav-link-wrap,.nav-icon,.letters-focus,.select-selected,.triangle-badge).is-pressed {
+  background-color:var(--nav-press-fill);
+  box-shadow:inset 0 1px 4px var(--nav-glow);
+  translate:0 1px;
+  scale:.96;
+  transition-duration:.08s;
 }
 /* Animate one inherited color so the fade and the strip below it always agree. */
 @property --cover-paper {
@@ -530,10 +570,35 @@ body:has(.letters-archives) #main > #page-nav {margin-bottom:0}
 @media(prefers-reduced-motion:no-preference) {html:focus-within {scroll-behavior:smooth}}
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after {animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
-  #header-nav :is(.main-nav-link-wrap,.nav-icon,.letters-focus,.select-selected,.triangle-badge):active {translate:none;scale:1}
+  #header-nav :is(.main-nav-link-wrap,.nav-icon,.letters-focus,.select-selected,.triangle-badge).is-pressed {translate:none;scale:1}
   [data-aos],#header-title {opacity:1!important;transform:none!important;filter:none!important}
 }
 @media print {.letters-focus,.letters-progress,.cover-transition {display:none}}
+
+/* Mobile back-to-top icon follows the desktop default. */
+@media(max-width:767px) {
+  body .sidebar-top .sidebar-top-taichi {opacity:1}
+  body .sidebar-top .arrow-up {opacity:0}
+}
+
+/* Final tablet override: keep the brand and main links visible on iPad widths. */
+@media(min-width:768px) and (max-width:959px) {
+  body #header-nav {padding-inline:16px;gap:18px}
+  #header-nav #main-nav {
+    display:flex;
+    align-items:center;
+    min-width:0;
+    flex:1 1 auto;
+    gap:3px;
+  }
+  #header-nav #main-nav-toggle {display:none!important}
+  #header-nav .nav-wordmark {
+    order:0;display:block;flex:0 0 auto;margin:0 12px 0 0;padding:0 14px 0 0;
+    border-inline-end:1px solid var(--nav-divider);font-size:19px;
+  }
+  #header-nav .main-nav-link-wrap {display:inline-flex;flex:0 0 auto;gap:5px;padding-inline:8px;font-size:13px}
+  #header-nav #sub-nav {display:flex;align-items:center;flex:0 0 auto;gap:5px;margin:0}
+}
 
 /* Keep the mobile back-to-top icon aligned with the desktop default. */
 @media(max-width:767px) {
@@ -959,7 +1024,6 @@ body .pswp .pswp__top-bar {transition:opacity .38s ease,transform .55s cubic-bez
   #header-nav {justify-content:space-between}
   #header-nav #main-nav {flex:1 1 auto;min-width:0}
   #header-nav #sub-nav {flex:0 0 auto;margin-inline-start:auto}
-  #header-nav #sub-nav .nav-search {max-width:min(42vw,180px)}
 
   #article-nav {
     display:grid;
@@ -986,14 +1050,17 @@ body .pswp .pswp__top-bar {transition:opacity .38s ease,transform .55s cubic-bez
   }
 }
 
+@media(max-width:767px) {
+  #header-nav #sub-nav .nav-search {max-width:min(42vw,180px)}
+}
 @media(max-width:430px) {
   #header-nav #sub-nav .nav-search {max-width:38vw}
   #article-nav .article-nav-link-wrap {height:126px;min-height:126px;padding-inline:11px}
   #article-nav .article-nav-title {font-size:13px}
 }
 
-/* Phones use a real viewport-filling image viewer; desktop keeps the existing dock. */
-@media(max-width:959px) {
+/* Phones use a real viewport-filling image viewer; 768px and above use the desktop dock. */
+@media(max-width:767px) {
   body .pswp {
     width:100vw;
     height:100dvh;
@@ -1107,10 +1174,13 @@ body .pswp .pswp__top-bar {transition:opacity .38s ease,transform .55s cubic-bez
 /* Compact mobile drawer: keep the whole profile scrollable above the image module. */
 @media(max-width:959px) {
   #mobile-nav {
+    height:100dvh;
+    max-height:100dvh;
     overflow-x:hidden;
     overflow-y:auto;
     overscroll-behavior:contain;
     -webkit-overflow-scrolling:touch;
+    scrollbar-width:thin;
   }
   #mobile-nav .sidebar-wrap {
     display:block;
@@ -1119,6 +1189,24 @@ body .pswp .pswp__top-bar {transition:opacity .38s ease,transform .55s cubic-bez
     max-height:none;
     min-height:100%;
     height:auto;
+    overflow:visible;
+    padding-bottom:max(24px,env(safe-area-inset-bottom));
+  }
+  #mobile-nav .sidebar-common-sidebar:not(.hidden) {
+    display:block;
+    width:100%;
+    height:auto;
+    max-height:none;
+    min-height:0;
+    flex:none;
+    overflow:visible;
+  }
+  #mobile-nav .sidebar-toc-sidebar:not(.hidden) {
+    width:100%;
+    height:auto;
+    max-height:none;
+    min-height:0;
+    flex:none;
     overflow:visible;
   }
   #mobile-nav .sidebar-author {padding-top:8px}
@@ -1138,14 +1226,21 @@ body .pswp .pswp__top-bar {transition:opacity .38s ease,transform .55s cubic-bez
     order:3;
     display:grid;
     place-items:center;
-    width:var(--nav-control);
-    height:var(--nav-control);
-    flex:0 0 var(--nav-control);
-    margin-inline-start:2px;
+    width:44px!important;
+    height:44px!important;
+    flex:0 0 44px;
+    margin-inline-start:0;
     padding:0;
   }
-  #header-nav #main-nav-toggle .nav-line-icon {width:17px;height:17px}
-  #header-nav #sub-nav {gap:2px}
+  #header-nav #main-nav-toggle .nav-line-icon {width:23px;height:23px;stroke-width:1.8}
+  #header-nav #sub-nav {gap:0;margin-inline-end:0}
+  #header-nav #sub-nav .dark-mode-btn {
+  position: relative;
+  inset-inline-start: 6px;
+  inset-block-start: 0;
+  }
+  #header-nav #sub-nav > :is(.nav-search,.dark-mode-btn,.nav-icon,.letters-focus) {margin-inline:0}
+  #header-nav #sub-nav .nav-search {margin-inline-end:-2px}
 
   #mobile-nav .sidebar-menu {
     position:relative;
@@ -1480,4 +1575,17 @@ body .pswp .pswp__top-bar {transition:opacity .38s ease,transform .55s cubic-bez
   #page-nav .extend {flex:0 0 auto}
   #page-nav .prev {float:none;margin-inline-end:auto}
   #page-nav .next {float:none;margin-inline-start:auto}
+}
+
+/* Final tablet header cascade: keep the brand at the left on iPad widths. */
+@media(min-width:768px) and (max-width:959px) {
+  body #header-nav {padding-inline:16px;gap:18px}
+  body #header-nav #main-nav {display:flex!important;align-items:center;min-width:0;flex:1 1 auto;gap:3px}
+  body #header-nav #main-nav-toggle {display:none!important}
+  body #header-nav .nav-wordmark {order:0;display:block;flex:0 0 auto;margin:0 12px 0 0;padding:0 14px 0 0;border-inline-end:1px solid var(--nav-divider);font-size:19px}
+  body #header-nav .main-nav-link-wrap {display:inline-flex;flex:0 0 auto;gap:5px;padding-inline:8px;font-size:13px}
+  body #header-nav #sub-nav {display:flex;align-items:center;flex:0 0 auto;gap:5px;margin:0}
+  body #header-nav #sub-nav .nav-search {position:relative;margin:0}
+  body #header-nav #sub-nav .nav-search #nav-search-input {max-width:none}
+  body #header-nav #sub-nav .dark-mode-btn {position:relative;inset-inline-start:0;margin:0}
 }
