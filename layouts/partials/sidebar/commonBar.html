@@ -1,6 +1,7 @@
 {{- $params := .ctx.Site.Params -}}
 {{- $mobile := .mobile -}}
 <div class="sidebar-author">
+  {{- if $mobile -}}<h3 class="mobile-section-title">Profile</h3>{{- end -}}
   {{- $avatarURL := printf "avatar/%s" $params.avatar | relURL -}}
   <a class="sidebar-image-link sidebar-avatar-link" href="{{ $avatarURL }}" aria-label="Enlarge author avatar">
     <img src="{{ $avatarURL }}" alt="{{ $params.author }} avatar" class="author-avatar">
@@ -59,6 +60,8 @@
   {{- end -}}
 </div>
 {{- if $mobile -}}
+<div class="sidebar-menu-section">
+  <h3 class="mobile-section-title">Navigation</h3>
 <div class="sidebar-menu">
   {{- range $params.menu -}}
     <div class="sidebar-menu-link-wrap">
@@ -87,5 +90,10 @@
       <div class="sidebar-menu-link">{{ i18n .name }}</div>
     </div>
   {{- end -}}
+</div>
+</div>
+<div class="mobile-random-section">
+  <h3 class="mobile-section-title">Random Image</h3>
+  {{- partial "widget/random_image.html" .ctx -}}
 </div>
 {{- end -}}

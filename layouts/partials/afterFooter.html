@@ -234,7 +234,11 @@
         const photoSwipePadding = viewportSize => {
           const fsElement = document.fullscreenElement;
           const isFullscreen = fsElement === document.documentElement || fsElement === document.body || Boolean(fsElement?.classList?.contains('pswp'));
+          const mobileViewport = viewportSize.x <= 959;
           const narrow = viewportSize.x <= 640;
+          if (mobileViewport && !isFullscreen) {
+            return { top: 0, bottom: 0, left: 0, right: 0 };
+          }
           if (isFullscreen) {
             return narrow
               ? { top: 64, bottom: 150, left: 12, right: 12 }
@@ -315,6 +319,11 @@
         };
         const enhancePhotoSwipe = (lightbox, options = {}) => {
           const zerochan = Boolean(options.zerochan);
+          const mobileUi = matchMedia('(max-width: 959px)');
+          const toggleMobileUi = () => {
+            if (!mobileUi.matches || !lightbox.pswp?.element) return;
+            lightbox.pswp.element.classList.toggle('pswp--mobile-ui-hidden');
+          };
           const toggleCenteredZoom = (event, allowClose = false) => {
             const pswp = lightbox.pswp;
             const slide = pswp?.currSlide;
@@ -326,7 +335,14 @@
               pswp.close();
             }
           };
-          lightbox.on('imageClickAction', event => toggleCenteredZoom(event, true));
+          lightbox.on('imageClickAction', event => {
+            if (mobileUi.matches) {
+              event.preventDefault();
+              toggleMobileUi();
+              return;
+            }
+            toggleCenteredZoom(event, true);
+          });
           lightbox.on('doubleTapAction', event => toggleCenteredZoom(event));
           lightbox.on('wheel', event => {
             const pswp = lightbox.pswp;
@@ -489,6 +505,7 @@
                 const fitButton = makeButton('fit', 'fit', 'Fit to window');
                 const actualButton = makeButton('actual', 'actual', 'Actual size');
                 const fullscreenButton = makeButton('fullscreen', 'fullscreen', 'Enter fullscreen');
+                fullscreenButton.classList.add('pswp-fullscreen-tool');
                 tools.prepend(zoomCluster);
                 const dock = document.createElement('div');
                 dock.className = 'pswp__custom-dock';
@@ -562,7 +579,14 @@
                   document.addEventListener('keydown', handleZoomMenuKeydown, true);
                   if (isFullscreen()) showFsZone('bottom');
                 };
-                zoomToggle.addEventListener('click', event => {
+                zoomPicker.addEventListener('pointerdown', event => event.stopPropagation());
+                zoomPicker.addEventListener('click', event => event.stopPropagation());
+                zoomBox.addEventListener('click', event => {
+                  if (event.target instanceof Element && event.target.closest('.pswp-zoom-input')) return;
+                  event.preventDefault();
+                  if (zoomMenuOpen) closeZoomMenu(); else openZoomMenu();
+                });
+                 zoomToggle.addEventListener('click', event => {
                   event.preventDefault();
                   event.stopPropagation();
                   if (zoomMenuOpen) closeZoomMenu(); else openZoomMenu();
@@ -577,7 +601,7 @@
                   else if (option.dataset.mode === 'fill') target = slide.zoomLevels.fill;
                   else target = Number(option.dataset.percent) / 100;
                   target = Math.min(slide.zoomLevels.max, Math.max(slide.zoomLevels.min, target));
-                  slide.zoomTo(target, null, photoSwipeZoomDuration());
+                  slide.zoomTo(target, zoomCenter(), photoSwipeZoomDuration());
                   closeZoomMenu();
                 });
                 zoomSlider.addEventListener('input', () => {
@@ -590,7 +614,7 @@
                   const position = Number(zoomSlider.value) / 1000;
                   const target = ratio > 1 ? minZoom * Math.pow(ratio, position) : minZoom;
                   if (Math.abs(target - slide.currZoomLevel) < 0.001) return;
-                  slide.zoomTo(Math.min(maxZoom, Math.max(minZoom, target)), null, 0);
+                  slide.zoomTo(Math.min(maxZoom, Math.max(minZoom, target)), zoomCenter(), 0);
                 });
                 const updateZoomInput = () => {
                   const slide = pswp.currSlide;
@@ -618,7 +642,7 @@
                     return;
                   }
                   target = Math.min(slide.zoomLevels.max, Math.max(slide.zoomLevels.min, target));
-                  slide.zoomTo(target, null, photoSwipeZoomDuration());
+                  slide.zoomTo(target, zoomCenter(), photoSwipeZoomDuration());
                   updateZoomInput();
                 };
                 zoomInput.addEventListener('focus', () => zoomInput.select());
@@ -638,19 +662,26 @@
                 });
                 zoomInput.addEventListener('change', applyZoomInput);
                 zoomSlider.addEventListener('keydown', event => event.stopPropagation());
+                const mobileZoom = matchMedia('(max-width: 959px)');
+                const zoomCenter = () => {
+                  const rect = pswp.element?.getBoundingClientRect?.();
+                  const simulatedMobile = mobileZoom.matches || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+                  if (!simulatedMobile || !rect) return null;
+                  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+                };
                 const zoomBy = factor => {
                   const slide = pswp.currSlide;
                   if (!slide) return;
                   const target = Math.min(slide.zoomLevels.max, Math.max(slide.zoomLevels.min, slide.currZoomLevel * factor));
                   if (Math.abs(target - slide.currZoomLevel) < 0.001) return;
-                  slide.zoomTo(target, null, photoSwipeZoomDuration());
+                  slide.zoomTo(target, zoomCenter(), photoSwipeZoomDuration());
                 };
                 const zoomTo = target => {
                   const slide = pswp.currSlide;
                   if (!slide) return;
                   const clamped = Math.min(slide.zoomLevels.max, Math.max(slide.zoomLevels.min, target));
                   if (Math.abs(clamped - slide.currZoomLevel) < 0.001) return;
-                  slide.zoomTo(clamped, null, photoSwipeZoomDuration());
+                  slide.zoomTo(clamped, zoomCenter(), photoSwipeZoomDuration());
                 };
                 tools.addEventListener('click', event => {
                   const button = event.target instanceof Element ? event.target.closest('button[data-action]') : null;
@@ -838,6 +869,7 @@
                   }
                 });
                 pswp.on('close', () => {
+                  pswp.element.classList.remove('pswp--mobile-ui-hidden');
                   if (isFullscreen()) document.exitFullscreen?.();
                 });
                 pswp.element.addEventListener('mousemove', handleFsPointerMove);

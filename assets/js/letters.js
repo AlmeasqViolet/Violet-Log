@@ -353,6 +353,8 @@
     const root = document.documentElement;
     const footer = document.querySelector('#footer');
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    const mobileBoundary = matchMedia('(max-width: 959px)');
+    const isMobileBoundary = () => mobileBoundary.matches || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
     const stageKey = 'violet:cover-stage';
     let stage = 'cover';
     let intent = 0;
@@ -539,7 +541,9 @@
       const dy = touch.clientY - point.clientY;
       const dx = touch.clientX - point.clientX;
       touch = null;
-      if (Math.abs(dy) >= 28 && Math.abs(dy) > Math.abs(dx)) pushBoundary(dy > 0, 48);
+      if (Math.abs(dy) >= (isMobileBoundary() ? 18 : 28) && Math.abs(dy) > Math.abs(dx)) {
+        pushBoundary(dy > 0, isMobileBoundary() ? 120 : 48);
+      }
     }, {passive:true});
     document.addEventListener('keydown', event => {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey ||
