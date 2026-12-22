@@ -79,7 +79,7 @@ body #header-nav {
 #header-nav #main-nav-toggle::before {display:none}
 #header-nav .dark-mode-btn::before {font-size:17px}
 #header-nav #sub-nav .nav-search {order:0;margin:0}
-@media(max-width:959px) {
+@media(max-width:767px) {
   body #header-nav {padding-inline:12px}
   #header-nav .nav-wordmark {font-size:19px;padding-inline-end:10px;margin-inline-end:4px}
   #header-nav #main-nav,#header-nav #sub-nav {gap:2px}
@@ -95,41 +95,6 @@ body #header-nav {
   #header-nav .nav-wordmark {min-width:0;flex-shrink:1;overflow:hidden;text-overflow:ellipsis}
 }
 
-/* iPad/tablet header: brand and primary links stay on the left, tools stay isolated on the right. */
-@media(min-width:768px) and (max-width:959px) {
-  body #header-nav {padding-inline:16px;gap:18px}
-  #header-nav #main-nav {
-    display:flex;
-    align-items:center;
-    min-width:0;
-    flex:1 1 auto;
-    gap:3px;
-  }
-  #header-nav #main-nav-toggle {display:none}
-  #header-nav .nav-wordmark {
-    order:0;
-    display:block;
-    flex:0 0 auto;
-    margin:0 12px 0 0;
-    padding:0 14px 0 0;
-    border-inline-end:1px solid var(--nav-divider);
-    font-size:19px;
-  }
-  #header-nav .main-nav-link-wrap {
-    display:inline-flex;
-    flex:0 0 auto;
-    gap:5px;
-    padding-inline:8px;
-    font-size:13px;
-  }
-  #header-nav #sub-nav {
-    display:flex;
-    align-items:center;
-    flex:0 0 auto;
-    gap:5px;
-    margin:0;
-  }
-}
 /* Shared top-bar press: original compact feedback, trigger stabilized by .is-pressed. */
 #header-nav :is(.main-nav-link-wrap,.nav-icon,.letters-focus,.select-selected,.triangle-badge) {
   transition:background-color .18s ease,box-shadow .18s ease,
@@ -146,7 +111,7 @@ body #header-nav {
   outline:2px solid var(--nav-accent);outline-offset:2px;
 }
 #header-nav :is(.main-nav-link-wrap,.nav-icon,.letters-focus,.select-selected,.triangle-badge).is-pressed {
-  background-color:var(--nav-press-fill);
+  background-color:var(--nav-press-fill)!important;
   box-shadow:inset 0 1px 4px var(--nav-glow);
   translate:0 1px;
   scale:.96;
@@ -583,24 +548,6 @@ body .sidebar-top .arrow-up,
 body .sidebar-top:hover .arrow-up,
 body .sidebar-top:focus-visible .arrow-up {opacity:0}
 
-/* Final tablet override: keep the brand and main links visible on iPad widths. */
-@media(min-width:768px) and (max-width:959px) {
-  body #header-nav {padding-inline:16px;gap:18px}
-  #header-nav #main-nav {
-    display:flex;
-    align-items:center;
-    min-width:0;
-    flex:1 1 auto;
-    gap:3px;
-  }
-  #header-nav #main-nav-toggle {display:none!important}
-  #header-nav .nav-wordmark {
-    order:0;display:block;flex:0 0 auto;margin:0 12px 0 0;padding:0 14px 0 0;
-    border-inline-end:1px solid var(--nav-divider);font-size:19px;
-  }
-  #header-nav .main-nav-link-wrap {display:inline-flex;flex:0 0 auto;gap:5px;padding-inline:8px;font-size:13px}
-  #header-nav #sub-nav {display:flex;align-items:center;flex:0 0 auto;gap:5px;margin:0}
-}
 
 /* A margin index: restrained typography, a single current-section marker. */
 #sidebar .sidebar-wrapper-container.sticky {
@@ -905,7 +852,7 @@ body .pswp .pswp__top-bar {transition:opacity .38s ease,transform .55s cubic-bez
 }
 
 /* Mobile drawer navigation: calm, tactile items instead of the theme's double borders. */
-@media(max-width:959px) {
+@media(max-width:767px) {
   #mobile-nav .sidebar-menu {
     display:grid;
     gap:8px;
@@ -991,7 +938,7 @@ body .pswp .pswp__top-bar {transition:opacity .38s ease,transform .55s cubic-bez
 }
 
 /* Mobile navigation is a full-width control group, not a narrow desktop-style list. */
-@media(max-width:959px) {
+@media(max-width:767px) {
   #mobile-nav .sidebar-menu {
     width:auto;
     margin-inline:12px;
@@ -1014,7 +961,7 @@ body .pswp .pswp__top-bar {transition:opacity .38s ease,transform .55s cubic-bez
 }
 
 /* Mobile-only header cleanup and side-by-side article navigation. */
-@media(max-width:959px) {
+@media(max-width:767px) {
   #header-nav #sub-nav #nav-rss-link,
   #header-nav #sub-nav .letters-focus {display:none!important}
   #header-nav {justify-content:space-between}
@@ -1169,7 +1116,7 @@ body .pswp .pswp__top-bar {transition:opacity .38s ease,transform .55s cubic-bez
 }
 
 /* Compact mobile drawer: keep the whole profile scrollable above the image module. */
-@media(max-width:959px) {
+@media(max-width:767px) {
   #mobile-nav {
     height:100dvh;
     max-height:100dvh;
@@ -1570,4 +1517,19 @@ body .pswp .pswp__top-bar {transition:opacity .38s ease,transform .55s cubic-bez
   body #header-nav #sub-nav .nav-search {position:relative;margin:0}
   body #header-nav #sub-nav .nav-search #nav-search-input {max-width:none}
   body #header-nav #sub-nav .dark-mode-btn {position:relative;inset-inline-start:0;margin:0}
+  body:not(.letters-reading) #content #sidebar {
+    display:block;
+    flex:0 0 268px;
+    width:268px;
+    min-width:268px;
+    margin:0 12px;
+  }
+  body:not(.letters-reading) #content #main {
+    flex:1 1 auto;
+    width:auto;
+    max-width:none;
+    min-width:0;
+    margin:0 12px;
+    padding:0;
+  }
 }
