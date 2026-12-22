@@ -803,7 +803,7 @@ body .pswp {
 .pswp-zoom-option.is-current {background:color-mix(in srgb,var(--iris) 14%,transparent);color:var(--violet);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--iris) 32%,transparent)}
 
 .pswp-zoom-backdrop {position:absolute;inset:0;z-index:15;background:transparent}
-body .pswp .pswp__custom-ui {z-index:30;transition:none}
+body .pswp .pswp__custom-ui {z-index:30;opacity:1;transform:translate(-50%,0);transition:opacity .24s ease,transform .34s cubic-bezier(.22,.8,.28,1)}
 body .pswp .pswp__top-bar {transition:opacity .38s ease,transform .55s cubic-bezier(.22,.61,.36,1)}
 /* In fullscreen the controls live in edge-triggered areas. */
 .pswp.pswp--fs .pswp__top-bar,
@@ -814,15 +814,15 @@ body .pswp .pswp__top-bar {transition:opacity .38s ease,transform .55s cubic-bez
 .pswp.pswp--fs .pswp__top-bar > * {pointer-events:none!important}
 .pswp.pswp--fs .pswp__button--arrow {opacity:0;pointer-events:none}
 .pswp.pswp--fs .pswp__custom-ui {
-  opacity:1;transform:translate(-50%,calc(100% + 28px)) scale(.94);transform-origin:50% 100%;
-  pointer-events:none;transition:transform .24s cubic-bezier(.55,0,.8,.45);
+  opacity:0;transform:translate(-50%,calc(100% + 18px));transform-origin:50% 100%;
+  pointer-events:none;transition:opacity .24s ease,transform .34s cubic-bezier(.22,.8,.28,1);
 }
 .pswp.pswp--fs.pswp--fs-top .pswp__top-bar {opacity:1;transform:none}
 .pswp.pswp--fs.pswp--fs-top .pswp__top-bar > * {pointer-events:auto!important}
 .pswp.pswp--fs.pswp--fs-side .pswp__button--arrow {opacity:1;pointer-events:auto}
 .pswp.pswp--fs.pswp--fs-bottom .pswp__custom-ui {
-  opacity:1;transform:translate(-50%,0) scale(1);pointer-events:auto;
-  transition:transform .42s cubic-bezier(.18,1.55,.28,1);
+  opacity:1;transform:translate(-50%,0);pointer-events:auto;
+  transition:opacity .24s ease,transform .34s cubic-bezier(.22,.8,.28,1);
 }
 /* Even an early thumbnail or a late-decoded original must never stretch. */
 .pswp .pswp__img {object-fit:contain}
