@@ -389,16 +389,20 @@
   if (seam && cover && contentStart) {
     const root = document.documentElement;
     const footer = document.querySelector('#footer');
+    const gateTargets = [cover, seam.parentElement, contentStart, footer].filter(Boolean);
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-    const mobileBoundary = matchMedia('(max-width: 959px)');
-    const isMobileBoundary = () => mobileBoundary.matches || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
     const stageKey = 'violet:cover-stage';
+    const GATE_COMMIT = 0.22;
     let stage = 'cover';
     let intent = 0;
     let lastInput = 0;
     let glowTimer;
     let offset = 0;
     let savedContentScroll = 0;
+    let gate = null;
+    let gateRaf = 0;
+    let wheelRaf = 0;
+    let wheelSettleTimer = 0;
 
     function setStage(next) {
       stage = next;
@@ -484,50 +488,194 @@
     gateResize.observe(cover);
     gateResize.observe(seam.parentElement);
 
-    function switchStage(down, onArrival) {
-      if (coverMoving) return;
+    function clampGate(value) {
+      return Math.min(1, Math.max(0, value));
+    }
+
+    function beginGate(down, onArrival) {
+      if (coverMoving) return null;
+      if (down ? stage !== 'cover' : stage !== 'content') return null;
       coverMoving = true;
       intent = 0;
+      root.classList.remove('gate-settling', 'gate-settling-end');
       root.dataset.coverDirection = down ? 'down' : 'up';
-      lightSeam(1, true);
+      root.style.setProperty('--gate-nav-height', `${collapsed || !nav ? 0 : nav.offsetHeight}px`);
       if (down) measureLanding();
       const boundary = Math.max(0, measure() - offset);
       const contentScroll = down ? 0 : Math.max(0, scrollY);
       if (!down) savedContentScroll = contentScroll;
       const resumeAt = down && !onArrival ? savedContentScroll : 0;
-      setStage('moving');
-      scrollTo({top:down ? 0 : boundary + contentScroll, behavior:'instant'});
+      const origin = down ? 0 : boundary + contentScroll;
       const destination = down ? boundary + resumeAt : 0;
-      const started = performance.now();
-      function arrive() {
-        seam.classList.add('is-settled');
-        seam.classList.remove('is-crossing');
-        seam.style.removeProperty('--edge-light');
-        seam.style.removeProperty('--edge-travel');
-        if (down && resumeAt === 0 && !reducedMotion.matches && !onArrival) seam.classList.add('is-docking');
-        setStage(down ? 'content' : 'cover');
-        try { sessionStorage.setItem(stageKey, stage); } catch {}
-        delete root.dataset.coverDirection;
-        showContent(down);
-        scrollTo({top:resumeAt, behavior:'instant'});
-        pivot = Math.max(0, scrollY);
-        coverMoving = false;
-        onArrival?.();
-        // The cover changes the document origin; refresh cached animation offsets.
-        if (down) refreshContentAnimations();
+      setStage('moving');
+      scrollTo({ top: 0, behavior: 'instant' });
+      seam.classList.remove('is-settled', 'is-docking');
+      seam.classList.add('is-crossing');
+      clearTimeout(glowTimer);
+      seam.style.removeProperty('--edge-travel');
+      gate = {
+        down,
+        onArrival,
+        boundary,
+        origin,
+        destination,
+        contentScroll,
+        resumeAt,
+        progress: 0,
+        targetProgress: 0,
+        velocity: 0,
+        lastInputTime: performance.now(),
+        dragging: true,
+      };
+      setGateProgress(0);
+      return gate;
+    }
+
+    function setGateProgress(progress) {
+      if (!gate) return;
+      const next = clampGate(progress);
+      gate.progress = next;
+      const offsetY = gate.origin + (gate.destination - gate.origin) * next;
+      for (const target of gateTargets) {
+        target.style.transform = `translate3d(0, ${-offsetY}px, 0)`;
       }
-      if (reducedMotion.matches) { arrive(); return; }
-      // Advance the page and its in-flow edge glow in the same rendered frame.
-      // Do not let native smooth scrolling and a separate completion timer race.
-      const origin = scrollY;
+      seam.style.setProperty('--edge-travel', String(next));
+      seam.style.setProperty('--edge-light', String(0.08 + 0.92 * next));
+    }
+
+    function startWheelSmoothing() {
+      if (wheelRaf) return;
+      const state = gate;
+      let last = performance.now();
       function advance(now) {
-        const progress = Math.min(1, Math.max(0, (now - started) / 360));
-        const eased = progress * progress * (3 - 2 * progress);
-        if (down) seam.style.setProperty('--edge-travel', String(eased));
-        scrollTo({top:origin + (destination - origin) * eased, behavior:'instant'});
-        requestAnimationFrame(progress === 1 ? arrive : advance);
+        if (!state?.dragging || gate !== state) {
+          wheelRaf = 0;
+          return;
+        }
+        const elapsed = Math.min(32, Math.max(1, now - last));
+        last = now;
+        const remaining = state.targetProgress - state.progress;
+        if (Math.abs(remaining) < 0.0015) {
+          setGateProgress(state.targetProgress);
+          wheelRaf = 0;
+          return;
+        }
+        const factor = 1 - Math.exp(-elapsed / 58);
+        setGateProgress(state.progress + remaining * factor);
+        wheelRaf = requestAnimationFrame(advance);
       }
-      requestAnimationFrame(advance);
+      wheelRaf = requestAnimationFrame(advance);
+    }
+
+    function moveGate(delta, smooth = false) {
+      if (!gate?.dragging) return;
+      const previous = smooth ? gate.targetProgress : gate.progress;
+      const next = clampGate(previous + delta);
+      const now = performance.now();
+      const elapsed = Math.max(8, now - gate.lastInputTime);
+      gate.velocity = (next - previous) / elapsed;
+      gate.lastInputTime = now;
+      gate.targetProgress = next;
+      if (smooth) startWheelSmoothing();
+      else setGateProgress(next);
+    }
+
+    function arriveGate(commit) {
+      if (!gate) return;
+      cancelAnimationFrame(gateRaf);
+      cancelAnimationFrame(wheelRaf);
+      wheelRaf = 0;
+      const state = gate;
+      gate = null;
+      clearTimeout(glowTimer);
+      clearTimeout(wheelSettleTimer);
+      seam.classList.add('is-settled');
+      seam.classList.remove('is-crossing');
+      seam.style.removeProperty('--edge-light');
+      seam.style.removeProperty('--edge-travel');
+      const next = state.down
+        ? (commit ? 'content' : 'cover')
+        : (commit ? 'cover' : 'content');
+      const settlingContent = next === 'content';
+      root.classList.toggle('gate-settling', settlingContent);
+      if (state.down && commit && state.resumeAt === 0 && !reducedMotion.matches && !state.onArrival) {
+        seam.classList.add('is-docking');
+      }
+      for (const target of gateTargets) target.style.removeProperty('transform');
+      setStage(next);
+      try { sessionStorage.setItem(stageKey, stage); } catch {}
+      delete root.dataset.coverDirection;
+      showContent(next === 'content');
+      scrollTo({
+        top: state.down
+          ? (commit ? state.resumeAt : 0)
+          : (commit ? 0 : state.contentScroll),
+        behavior: 'instant',
+      });
+      pivot = Math.max(0, scrollY);
+      coverMoving = false;
+      if (state.down && commit) state.onArrival?.();
+      if (settlingContent) {
+        requestAnimationFrame(() => {
+          window.AOS?.refresh?.();
+          root.classList.add('gate-settling-end');
+          root.classList.remove('gate-settling');
+          requestAnimationFrame(() => root.classList.remove('gate-settling-end'));
+        });
+      } else if (state.down && commit) {
+        refreshContentAnimations();
+      }
+    }
+
+    function settleGate(commit) {
+      if (!gate?.dragging) return;
+      const state = gate;
+      state.dragging = false;
+      cancelAnimationFrame(wheelRaf);
+      wheelRaf = 0;
+      clearTimeout(wheelSettleTimer);
+      const target = commit ? 1 : 0;
+      if (reducedMotion.matches) {
+        setGateProgress(target);
+        arriveGate(commit);
+        return;
+      }
+      // Carry only the component of release velocity that agrees with the
+      // chosen target; opposing velocity would move away before reversing.
+      let velocity = Math.max(-0.012, Math.min(0.012, state.velocity));
+      if (target > state.progress && velocity < 0) velocity = 0;
+      if (target < state.progress && velocity > 0) velocity = 0;
+      let previous = performance.now();
+      const stiffness = 0.00042;
+      const damping = 0.041;
+      cancelAnimationFrame(gateRaf);
+      function advance(now) {
+        if (gate !== state) return;
+        const elapsed = Math.min(32, Math.max(1, now - previous));
+        previous = now;
+        velocity += (stiffness * (target - state.progress) - damping * velocity) * elapsed;
+        let next = state.progress + velocity * elapsed;
+        if (next >= 1) {
+          next = 1;
+          if (velocity > 0) velocity = 0;
+        } else if (next <= 0) {
+          next = 0;
+          if (velocity < 0) velocity = 0;
+        }
+        setGateProgress(next);
+        if (Math.abs(target - next) < 0.0007 && Math.abs(velocity) < 0.000012) {
+          setGateProgress(target);
+          arriveGate(commit);
+        } else {
+          gateRaf = requestAnimationFrame(advance);
+        }
+      }
+      gateRaf = requestAnimationFrame(advance);
+    }
+
+    function switchStage(down, onArrival) {
+      if (!beginGate(down, onArrival)) return;
+      settleGate(true);
     }
 
     document.querySelector('.nav-wordmark')?.addEventListener('click', event => {
@@ -555,32 +703,88 @@
       }
       return body.classList.contains('mobile-nav-on');
     }
+    function scheduleWheelSettle() {
+      clearTimeout(wheelSettleTimer);
+      wheelSettleTimer = setTimeout(() => {
+        if (gate?.dragging) settleGate(gate.targetProgress >= GATE_COMMIT);
+      }, 150);
+    }
     addEventListener('wheel', event => {
       if (event.defaultPrevented || event.ctrlKey || event.shiftKey ||
           Math.abs(event.deltaY) <= Math.abs(event.deltaX) || isLocalScroll(event.target)) return;
       const down = event.deltaY > 0;
-      if (coverMoving || canSwitch(down)) {
+      const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1;
+      const amount = Math.abs(event.deltaY) * units;
+      if (gate?.dragging) {
         if (event.cancelable) event.preventDefault();
-        const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1;
-        pushBoundary(down, Math.abs(event.deltaY) * units);
+        moveGate((down === gate.down ? 1 : -1) * amount / gate.boundary, true);
+        scheduleWheelSettle();
+        return;
       }
+      if (coverMoving || !canSwitch(down)) return;
+      if (event.cancelable) event.preventDefault();
+      const state = beginGate(down);
+      if (!state) return;
+      moveGate(amount / state.boundary, true);
+      scheduleWheelSettle();
     }, {passive:false});
 
-    let touch;
+    let touch = null;
     addEventListener('touchstart', event => {
-      touch = !coverMoving && scrollY <= 1 && event.touches.length === 1 && !isLocalScroll(event.target)
-        ? event.touches[0] : null;
-    }, {passive:true});
-    addEventListener('touchcancel', () => { touch = null; }, {passive:true});
-    addEventListener('touchend', event => {
-      if (!touch || event.touches.length) { touch = null; return; }
-      const point = event.changedTouches[0];
-      const dy = touch.clientY - point.clientY;
-      const dx = touch.clientX - point.clientX;
-      touch = null;
-      if (Math.abs(dy) >= (isMobileBoundary() ? 18 : 28) && Math.abs(dy) > Math.abs(dx)) {
-        pushBoundary(dy > 0, isMobileBoundary() ? 120 : 48);
+      const canGate = stage === 'cover' || (stage === 'content' && scrollY <= 1);
+      if (coverMoving || !canGate || event.touches.length !== 1 || isLocalScroll(event.target)) {
+        touch = null;
+        return;
       }
+      const point = event.touches[0];
+      touch = { startX: point.clientX, startY: point.clientY, gate: null, sign: 0 };
+    }, {passive:true});
+    addEventListener('touchcancel', () => {
+      if (touch?.gate && gate === touch.gate) settleGate(false);
+      touch = null;
+    }, {passive:true});
+    addEventListener('touchmove', event => {
+      if (!touch || event.touches.length !== 1) return;
+      const point = event.touches[0];
+      const dy = touch.startY - point.clientY;
+      const dx = point.clientX - touch.startX;
+      if (!touch.gate) {
+        if (Math.max(Math.abs(dy), Math.abs(dx)) < 6) return;
+        if (Math.abs(dy) <= Math.abs(dx)) {
+          touch = null;
+          return;
+        }
+        const down = dy > 0;
+        const allowed = down ? stage === 'cover' : stage === 'content' && scrollY <= 1;
+        if (!allowed) {
+          touch = null;
+          return;
+        }
+        const state = beginGate(down);
+        if (!state) {
+          touch = null;
+          return;
+        }
+        touch.gate = state;
+        touch.sign = down ? 1 : -1;
+      }
+      moveGate(touch.sign * dy / touch.gate.boundary - touch.gate.progress);
+      if (event.cancelable) event.preventDefault();
+    }, {passive:false});
+    addEventListener('touchend', event => {
+      if (!touch || event.touches.length) {
+        touch = null;
+        return;
+      }
+      const state = touch.gate;
+      touch = null;
+      if (!state || gate !== state) return;
+      const now = performance.now();
+      const velocity = now - state.lastInputTime < 160 ? state.velocity : 0;
+      const commit = velocity < -0.001
+        ? false
+        : state.progress >= GATE_COMMIT || velocity > 0.001;
+      settleGate(commit);
     }, {passive:true});
     document.addEventListener('keydown', event => {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey ||

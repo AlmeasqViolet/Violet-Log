@@ -155,6 +155,18 @@ html[data-cover-stage] #header {height:calc(100dvh - var(--gate-peek))}
 html[data-cover-stage="content"] #header {margin-top:calc(var(--gate-offset) - var(--gate-cover-height))}
 html[data-cover-stage="content"].gate-aligning #header {transition:margin-top var(--nav-slide)}
 html[data-cover-stage] #content {min-height:calc(100dvh - var(--gate-offset,0px))}
+html[data-cover-stage="moving"] #header,
+html[data-cover-stage="moving"] .cover-transition,
+html[data-cover-stage="moving"] #content,
+html[data-cover-stage="moving"] #footer {will-change:transform}
+html[data-cover-stage="moving"] #header-nav {backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html:is([data-cover-stage="cover"],[data-cover-stage="moving"]) #content [data-aos],
+html.gate-settling #content [data-aos] {
+  opacity:1!important;
+  transform:none!important;
+  transition:none!important;
+}
+html.gate-settling-end #content [data-aos] {transition:none!important}
 .cover-transition {
   position:relative;z-index:210;height:var(--gate-band,0px);pointer-events:none;
   --seam-core:rgb(111 71 163 / .34);
