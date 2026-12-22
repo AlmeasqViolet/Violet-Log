@@ -781,9 +781,13 @@
       if (!state || gate !== state) return;
       const now = performance.now();
       const velocity = now - state.lastInputTime < 160 ? state.velocity : 0;
-      const commit = velocity < -0.001
+      const phone = innerWidth <= 767;
+      const commitThreshold = phone ? 0.08 : GATE_COMMIT;
+      const cancelVelocity = phone ? -0.0005 : -0.001;
+      const flickVelocity = phone ? 0.0004 : 0.001;
+      const commit = velocity < cancelVelocity
         ? false
-        : state.progress >= GATE_COMMIT || velocity > 0.001;
+        : state.progress >= commitThreshold || velocity > flickVelocity;
       settleGate(commit);
     }, {passive:true});
     document.addEventListener('keydown', event => {
